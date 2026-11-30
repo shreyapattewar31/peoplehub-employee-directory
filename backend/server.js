@@ -10,6 +10,7 @@ try {
   const server = app.listen(config.port, () => {
     console.log(`Employee Directory API running at http://localhost:${config.port}`);
     console.log(`Health check: http://localhost:${config.port}/api/health`);
+    console.log(`API docs: http://localhost:${config.port}/api-docs`);
   });
 
   const shutdown = async () => {

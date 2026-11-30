@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { createOnboardingApplicationsRouter } from '../src/routes/onboardingApplications.js';
@@ -38,6 +39,17 @@ const submitted = {
   employee_name: profile.name,
   onboarding_status: 'pending',
 };
+const approved = {
+  ...submitted,
+  user_id: null,
+  user_record_id: null,
+  account_status: null,
+  onboarding_status: 'approved',
+  name: profile.name,
+  deleted_at: null,
+  activation_expires_at: new Date(Date.now() + 60_000),
+};
+const activationToken = 'a'.repeat(43);
 
 function createMockDatabase(results = []) {
   const calls = [];
@@ -164,7 +176,7 @@ test('direct onboarding requires all three documents before submission', async (
   });
 });
 
-test('submitted onboarding creates a pending employee account but no session', async () => {
+test('submitted onboarding creates a pending employee record without an account or session', async () => {
   const database = createMockDatabase([
     [[admin]],
     [{}],
@@ -174,8 +186,6 @@ test('submitted onboarding creates a pending employee account but no session', a
     [[]],
     [[]],
     [{ insertId: 7 }],
-    [{ insertId: 4 }],
-    [{}],
     [{}],
     [{}],
   ]);
@@ -188,19 +198,95 @@ test('submitted onboarding creates a pending employee account but no session', a
         'Content-Type': 'application/json',
         Cookie: cookie,
       },
-      body: JSON.stringify({ password: 'Directory123', confirmPassword: 'Directory123' }),
+      body: JSON.stringify({}),
     });
     const body = await response.json();
 
     assert.equal(response.status, 201);
     assert.equal(body.data.status, 'submitted');
+    assert.match(body.data.message, /secure link to create your employee account/i);
     assert.equal(sessionCookie(response), 'peoplehub_onboarding=');
     const employeeInsert = database.calls.find((call) => /INSERT INTO employees/.test(call.sql));
-    const userInsert = database.calls.find((call) => /INSERT INTO users/.test(call.sql));
     assert.match(employeeInsert.sql, /'pending'/);
-    assert.match(userInsert.sql, /'user', \?, 'pending'/);
-    assert.notEqual(userInsert.params[2], 'Directory123');
-    assert.equal(database.calls.some((call) => /INSERT INTO sessions/.test(call.sql)), false);
+    assert.equal(database.calls.some((call) => /INSERT INTO users|INSERT INTO sessions/.test(call.sql)), false);
+    assert.equal(database.calls.at(-1).params[3], 'onboarding.submitted');
+  });
+});
+
+test('activation links are unavailable before administrator approval', async () => {
+  const database = createMockDatabase([[[submitted]]]);
+
+  await withServer(database, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/onboarding/activation?token=${activationToken}`);
+
+    assert.equal(response.status, 404);
+    assert.match((await response.json()).error, /invalid or expired/i);
+    assert.deepEqual(database.calls[0].params, [createHash('sha256').update(activationToken).digest('hex')]);
+  });
+});
+
+test('approved employees can inspect their activation link details', async () => {
+  const database = createMockDatabase([[[approved]]]);
+
+  await withServer(database, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/onboarding/activation?token=${activationToken}`);
+    const body = await response.json();
+
+    assert.equal(response.status, 200, body.error);
+    assert.deepEqual(body.data, { name: profile.name, email: profile.email });
+  });
+});
+
+test('activation creates an active employee account and invalidates the token', async () => {
+  const database = createMockDatabase([
+    [[approved]],
+    [[approved]],
+    [[]],
+    [[]],
+    [{ insertId: 9 }],
+    [{}],
+    [{}],
+  ]);
+
+  await withServer(database, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/onboarding/activate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token: activationToken,
+        password: 'Directory123',
+        confirmPassword: 'Directory123',
+      }),
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 201);
+    assert.equal(body.data.role, 'user');
+    assert.equal(body.data.status, 'active');
+    assert.equal(body.data.employeeId, 7);
+    assert.equal(sessionCookie(response), undefined);
+    const userInsert = database.calls.find((call) => /INSERT INTO users/.test(call.sql));
+    assert.match(userInsert.sql, /'user', \?, 'active'/);
+    assert.equal(await bcrypt.compare('Directory123', userInsert.params[2]), true);
+    const tokenUpdate = database.calls.find((call) => /activation_token_hash = NULL/.test(call.sql));
+    assert.deepEqual(tokenUpdate.params, [9, applicationId]);
+    assert.equal(database.calls.at(-1).params[3], 'account.registered');
+  });
+});
+
+test('used or expired activation tokens are rejected before account creation', async () => {
+  const database = createMockDatabase([[[]]]);
+
+  await withServer(database, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/onboarding/activate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: activationToken, password: 'Directory123', confirmPassword: 'Directory123' }),
+    });
+
+    assert.equal(response.status, 404);
+    assert.equal(database.calls.length, 1);
+    assert.equal(database.calls.some((call) => /INSERT INTO users/.test(call.sql)), false);
   });
 });
 
@@ -265,6 +351,54 @@ test('administrator approval is blocked until every required document is verifie
   }, { review: true });
 });
 
+test('administrator approval releases a secure activation link for a new employee', async () => {
+  const database = createMockDatabase([
+    [[approved]],
+    [documentRows('verified')],
+    [{}],
+    [{}],
+    [{}],
+    [documentRows('verified')],
+  ]);
+
+  await withServer(database, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/admin/onboarding/applications/${applicationId}/decision`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision: 'approved', comment: 'Documents verified.' }),
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.data.onboardingStatus, 'approved');
+    assert.equal(body.data.canActivate, true);
+    assert.match(body.data.activationUrl, /\/employee\/activate#token=[A-Za-z0-9_-]{43}$/);
+    assert.match(body.message, /Send the activation link/i);
+    assert.equal(body.emailSent, false);
+    assert.match(database.calls[3].sql, /activation_token_hash = \?/);
+    assert.match(database.calls[3].params[0], /^[a-f0-9]{64}$/);
+    assert.ok(database.calls[3].params[1] instanceof Date);
+    assert.equal(database.calls[4].params[3], 'onboarding.approved');
+    assert.equal(database.calls.some((call) => /INSERT INTO users/.test(call.sql)), false);
+  }, { review: true });
+});
+
+test('administrators can regenerate an approved employee activation link', async () => {
+  const database = createMockDatabase([[[approved]], [{}], [{}]]);
+
+  await withServer(database, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/admin/onboarding/applications/${applicationId}/activation-link`, {
+      method: 'POST',
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.match(body.data.activationUrl, /\/employee\/activate#token=/);
+    assert.match(database.calls[1].sql, /activation_expires_at = \?, activated_at = NULL/);
+    assert.equal(database.calls[2].params[3], 'onboarding.activation_link_created');
+  }, { review: true });
+});
+
 test('administrator approval activates the linked employee account', async () => {
   const database = createMockDatabase([
     [[submitted]],
@@ -284,6 +418,9 @@ test('administrator approval activates the linked employee account', async () =>
     const body = await response.json();
 
     assert.equal(response.status, 200);
+    assert.equal(body.data.onboardingStatus, 'approved');
+    assert.equal(body.data.accountStatus, 'active');
+    assert.equal(body.data.canActivate, false);
     assert.match(body.message, /can now sign in/i);
     assert.deepEqual(database.calls[2].params, ['approved', 7]);
     assert.deepEqual(database.calls[3].params, ['active', 4]);

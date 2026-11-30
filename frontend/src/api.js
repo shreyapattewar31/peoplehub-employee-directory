@@ -168,10 +168,27 @@ export async function uploadOnboardingDocument(id, type, file) {
   return completeOnboardingDocument(id, type);
 }
 
-export function submitOnboardingApplication(id, account) {
+export function submitOnboardingApplication(id, account = {}) {
   return request(`/onboarding/applications/${encodeURIComponent(id)}/submit`, {
     method: 'POST',
     body: JSON.stringify(account),
+  });
+}
+
+export function getEmployeeActivation(token, options) {
+  return request(`/onboarding/activation${queryString({ token })}`, options);
+}
+
+export function activateEmployeeAccount(token, account) {
+  return request('/onboarding/activate', {
+    method: 'POST',
+    body: JSON.stringify({ token, ...account }),
+  });
+}
+
+export function createOnboardingActivationLink(id) {
+  return request(`/admin/onboarding/applications/${encodeURIComponent(id)}/activation-link`, {
+    method: 'POST',
   });
 }
 

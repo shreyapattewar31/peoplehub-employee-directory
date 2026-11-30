@@ -2,7 +2,6 @@ import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import sharp from 'sharp';
 import { v2 as cloudinary } from 'cloudinary';
 import { config } from '../config.js';
 
@@ -58,6 +57,7 @@ export function createEmployeePhotoService({
       throw error;
     }
 
+    const { default: sharp } = await import('sharp');
     let metadata;
     try {
       metadata = await sharp(buffer).metadata();

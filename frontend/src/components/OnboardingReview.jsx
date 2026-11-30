@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  createOnboardingActivationLink,
   decideOnboardingApplication,
   getOnboardingReview,
   listOnboardingApplications,
@@ -29,6 +30,8 @@ export default function OnboardingReview() {
   const [detailError, setDetailError] = useState('');
   const [action, setAction] = useState('');
   const [comment, setComment] = useState('');
+  const [activationUrl, setActivationUrl] = useState('');
+  const [notice, setNotice] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
   const loadApplications = useCallback(async () => {
@@ -57,9 +60,12 @@ export default function OnboardingReview() {
     setDetail(null);
     setDetailError('');
     setComment('');
+    setActivationUrl('');
+    setNotice('');
     try {
       const response = await getOnboardingReview(id);
       setDetail(response.data);
+      setActivationUrl(response.data.activationUrl || '');
     } catch (requestError) {
       setDetailError(requestError.message || 'Application details could not be loaded.');
     }
@@ -87,6 +93,8 @@ export default function OnboardingReview() {
     try {
       const response = await decideOnboardingApplication(selectedId, { decision, comment });
       setDetail(response.data);
+      setActivationUrl(response.data.activationUrl || '');
+      setNotice(response.message || '');
       setComment('');
       setReloadKey((value) => value + 1);
     } catch (requestError) {
@@ -96,8 +104,32 @@ export default function OnboardingReview() {
     }
   };
 
+  const generateActivationLink = async () => {
+    setAction('activation-link');
+    setDetailError('');
+    setNotice('');
+    try {
+      const response = await createOnboardingActivationLink(selectedId);
+      setActivationUrl(response.data.activationUrl);
+      setNotice('A new secure activation link is ready. Send it to the employee.');
+    } catch (requestError) {
+      setDetailError(requestError.message || 'The activation link could not be created.');
+    } finally {
+      setAction('');
+    }
+  };
+
+  const copyActivationLink = async () => {
+    try {
+      await navigator.clipboard.writeText(activationUrl);
+      setNotice('Activation link copied.');
+    } catch {
+      setNotice('Select and copy the activation link manually.');
+    }
+  };
+
   const allVerified = Boolean(detail?.documents?.length === 3 && detail.documents.every((document) => document.verificationStatus === 'verified'));
-  const decided = detail?.accountStatus === 'active' || detail?.accountStatus === 'blocked';
+  const decided = detail?.onboardingStatus === 'approved' || detail?.onboardingStatus === 'rejected';
 
   return (
     <section className="review-workspace" aria-labelledby="onboarding-review-title">
@@ -116,7 +148,7 @@ export default function OnboardingReview() {
           ) : applications.length === 0 ? (
             <div className="empty-state"><Icon name="form" size={30} /><h3>No applications found</h3><p>New employee submissions will appear here.</p></div>
           ) : (
-            <div className="table-scroll"><table className="portal-table review-table"><thead><tr><th>Employee</th><th>Submitted</th><th>Documents</th><th>Account</th><th><span className="sr-only">Review</span></th></tr></thead><tbody>{applications.map((application) => <tr key={application.applicationId} className={selectedId === application.applicationId ? 'is-selected' : ''}><td><strong>{application.name}</strong><small>{application.email}</small></td><td>{formatDateTime(application.submittedAt)}</td><td>{application.verifiedCount} / {application.documentCount} verified</td><td><span className={`status-badge status-${application.accountStatus || application.status}`}>{application.accountStatus || application.status}</span></td><td><button type="button" className="button button-secondary button-small" onClick={() => openApplication(application.applicationId)}>Review</button></td></tr>)}</tbody></table></div>
+            <div className="table-scroll"><table className="portal-table review-table"><thead><tr><th>Employee</th><th>Submitted</th><th>Documents</th><th>Account</th><th><span className="sr-only">Review</span></th></tr></thead><tbody>{applications.map((application) => <tr key={application.applicationId} className={selectedId === application.applicationId ? 'is-selected' : ''}><td><strong>{application.name}</strong><small>{application.email}</small></td><td>{formatDateTime(application.submittedAt)}</td><td>{application.verifiedCount} / {application.documentCount} verified</td><td><span className={`status-badge status-${application.onboardingStatus || application.accountStatus || application.status}`}>{application.onboardingStatus || application.accountStatus || application.status}</span></td><td><button type="button" className="button button-secondary button-small" onClick={() => openApplication(application.applicationId)}>Review</button></td></tr>)}</tbody></table></div>
           )}
           <footer className="directory-footer"><p>Submitted employee applications</p><Pagination pagination={pagination} page={page} limit={10} onPageChange={setPage} disabled={isLoading} label="Onboarding application pages" /></footer>
         </div>
@@ -158,10 +190,22 @@ export default function OnboardingReview() {
               <div className="auth-field"><label htmlFor="onboarding-decision-comment">Decision comment</label><textarea id="onboarding-decision-comment" rows="2" maxLength={500} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Optional note for the employee record" /></div>
               <div className="onboarding-actions">
                 <button type="button" className="button button-secondary" disabled={Boolean(action) || decided} onClick={() => decide('rejected')}>Reject application</button>
-                <button type="button" className="button button-primary" disabled={Boolean(action) || decided || !allVerified} onClick={() => decide('approved')}><Icon name="check" size={18} />Approve & activate</button>
+                <button type="button" className="button button-primary" disabled={Boolean(action) || decided || !allVerified} onClick={() => decide('approved')}><Icon name="check" size={18} />Approve onboarding</button>
               </div>
               {!allVerified && !decided && <p className="field-help">Approve becomes available after all three documents are verified.</p>}
-              {decided && <div className="alert alert-success" role="status"><Icon name="check" size={18} /><span>{detail.accountStatus === 'active' ? 'Approved. Employee sign-in is active.' : 'Rejected. Employee sign-in remains blocked.'}</span></div>}
+              {notice && <div className="alert alert-success" role="status"><Icon name="check" size={18} /><span>{notice}</span></div>}
+              {decided && <div className="alert alert-success" role="status"><Icon name="check" size={18} /><span>{detail.onboardingStatus === 'approved' ? detail.accountStatus === 'active' ? 'Approved. Employee sign-in is active.' : 'Approved. Employee account activation is ready.' : 'Rejected. Employee sign-in remains blocked.'}</span></div>}
+              {detail.canActivate && (
+                <div className="activation-link-panel">
+                  <h3 className="review-section-title">Employee account activation</h3>
+                  <p className="field-help">Send this secure link to the employee. It expires in 7 days and can be regenerated.</p>
+                  {activationUrl && <input type="text" value={activationUrl} readOnly aria-label="Employee activation link" onFocus={(event) => event.target.select()} />}
+                  <div className="onboarding-actions">
+                    {activationUrl && <button type="button" className="button button-secondary button-small" onClick={copyActivationLink}>Copy link</button>}
+                    <button type="button" className="button button-primary button-small" onClick={generateActivationLink} disabled={Boolean(action)}>{action === 'activation-link' ? <span className="spinner" aria-hidden="true" /> : <Icon name="shield" size={15} />}{activationUrl ? 'Generate new link' : 'Generate activation link'}</button>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </aside>

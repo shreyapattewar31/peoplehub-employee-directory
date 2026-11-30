@@ -7,7 +7,7 @@ import {
   listMyLeave,
   punchAttendance,
 } from '../api.js';
-import { formatDate, formatDateTime, getInitials } from '../utils/format.js';
+import { formatDate, formatDateTime, formatDuration, getInitials } from '../utils/format.js';
 import Icon from './Icon.jsx';
 
 function getLocation() {
@@ -151,7 +151,7 @@ export default function EmployeePortal({ user, onLogout }) {
   return (
     <div className="member-page">
       <header className="member-topbar">
-        <a className="member-brand" href="/login" aria-label="PeopleHub home"><span className="brand-mark"><Icon name="users" size={21} /></span><span>PeopleHub</span><span className="portal-badge">Portal</span></a>
+        <a className="member-brand" href="/employee" aria-label="PeopleHub employee home"><span className="brand-mark"><Icon name="users" size={21} /></span><span>PeopleHub</span><span className="portal-badge">Portal</span></a>
         <button type="button" className="button button-secondary button-small" onClick={onLogout}><Icon name="logout" size={16} />Sign out</button>
       </header>
 
@@ -182,6 +182,7 @@ export default function EmployeePortal({ user, onLogout }) {
             <div className="punch-status-grid">
               <div><span>Punch in</span><strong>{punchIn ? formatDateTime(punchIn.occurredAt) : 'Not recorded'}</strong></div>
               <div><span>Punch out</span><strong>{punchOut ? formatDateTime(punchOut.occurredAt) : 'Not recorded'}</strong></div>
+              <div><span>Working hours</span><strong>{punchOut ? formatDuration(portal.workedSeconds) : punchIn ? 'In progress' : '—'}</strong></div>
             </div>
             <div className="member-notice"><Icon name="location" size={18} /><span>Your location is captured for each punch. Allow location access and stay within 100 metres accuracy.</span></div>
             <div className="attendance-actions">

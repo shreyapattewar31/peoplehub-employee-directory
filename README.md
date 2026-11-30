@@ -229,8 +229,16 @@ This starts:
 - React frontend: `http://localhost:5173`
 - Express API: `http://localhost:4000`
 - API health check: `http://localhost:4000/api/health`
+- Swagger UI: `http://localhost:4000/api-docs`
+- OpenAPI JSON: `http://localhost:4000/api-docs.json`
 
 The API checks the database connection before starting. If MySQL is not reachable, fix the connection settings in `backend/.env` and try again.
+
+## API documentation
+
+Open `/api-docs` on the API origin to browse and test the PeopleHub endpoints. Swagger UI documents authentication, onboarding, employee management, attendance, leave, audit logs, and administrator workflows. Sign in through the documented login endpoint or create an onboarding draft in the same browser; protected requests then reuse the corresponding HttpOnly cookie automatically. Do not paste session cookie values into Swagger UI.
+
+Protected forms also require a fresh Cloudflare Turnstile token in `cf-turnstile-response`. Onboarding document uploads use the signed Cloudinary parameters returned by the API rather than multipart uploads to PeopleHub.
 
 ## Available commands
 

@@ -4000,7 +4000,7 @@ tbody tr:hover {
 
 .punch-status-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -4220,6 +4220,33 @@ tbody tr:hover {
   font-weight: 700;
 }
 
+.activation-link-panel {
+  margin-top: 22px;
+  padding: 16px;
+  background: #f7f8ff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.activation-link-panel .review-section-title {
+  margin-top: 0;
+}
+
+.activation-link-panel input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  color: var(--secondary);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.auth-access-notice {
+  margin: 18px 0;
+}
+
 .review-documents {
   display: flex;
   flex-direction: column;
@@ -4365,6 +4392,10 @@ tbody tr:hover {
   .attendance-actions {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .punch-status-grid {
+    grid-template-columns: 1fr;
   }
 
   .portal-details {

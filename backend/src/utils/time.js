@@ -13,3 +13,12 @@ export function toUtcIso(value) {
 
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
+
+export function workedSecondsBetween(start, end) {
+  const startTime = new Date(toUtcIso(start)).getTime();
+  const endTime = new Date(toUtcIso(end)).getTime();
+  if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) {
+    return 0;
+  }
+  return Math.max(0, Math.floor((endTime - startTime) / 1000));
+}

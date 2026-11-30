@@ -4,7 +4,7 @@ import { config } from '../config.js';
 import { auditedTransaction } from '../audit.js';
 import { EMPLOYEE_COLUMNS, serializeEmployee } from '../utils/employees.js';
 import { getBusinessDate, inclusiveDayCount, isValidDateString } from '../utils/businessDate.js';
-import { toUtcIso } from '../utils/time.js';
+import { toUtcIso, workedSecondsBetween } from '../utils/time.js';
 import { validateId } from '../validation.js';
 
 const LEAVE_TYPES = new Set(['casual', 'sick', 'earned', 'unpaid', 'other']);
@@ -184,13 +184,20 @@ export function createMeRouter(database = pool, {
        FROM attendance_punches WHERE employee_id = ? AND work_date = ? ORDER BY occurred_at ASC`,
       [req.user.employee_id, today],
     );
+    const serializedPunches = punches.map(serializePunch);
+    const punchIn = serializedPunches.find((punch) => punch.punchType === 'in');
+    const punchOut = serializedPunches.find((punch) => punch.punchType === 'out');
+    const workedSeconds = punchIn && punchOut ? workedSecondsBetween(punchIn.occurredAt, punchOut.occurredAt) : 0;
 
     res.json({
       data: {
         employee: serializeEmployee(rows[0]),
         businessDate: today,
         timeZone: config.appTimeZone,
-        punches: punches.map(serializePunch),
+        punches: serializedPunches,
+        workedSeconds,
+        workedHours: Number((workedSeconds / 3600).toFixed(2)),
+        attendanceStatus: punchOut ? 'complete' : punchIn ? 'in_progress' : 'not_started',
       },
     });
   }));

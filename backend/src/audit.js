@@ -12,6 +12,7 @@ export const AUDIT_ACTIONS = [
   'onboarding.document_rejected',
   'onboarding.approved',
   'onboarding.rejected',
+  'onboarding.activation_link_created',
   'attendance.punched_in',
   'attendance.punched_out',
   'leave.requested',

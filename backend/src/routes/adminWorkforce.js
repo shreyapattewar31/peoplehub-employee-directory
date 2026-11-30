@@ -3,7 +3,7 @@ import { pool } from '../db.js';
 import { config } from '../config.js';
 import { auditedTransaction } from '../audit.js';
 import { getBusinessDate, inclusiveDayCount, isValidDateString } from '../utils/businessDate.js';
-import { toUtcIso } from '../utils/time.js';
+import { toUtcIso, workedSecondsBetween } from '../utils/time.js';
 import { validateId } from '../validation.js';
 
 const LEAVE_STATUSES = new Set(['pending', 'approved', 'rejected', 'cancelled']);
@@ -26,6 +26,38 @@ function serializeAttendance(row) {
     accuracyM: row.accuracy_m === null ? null : Number(row.accuracy_m),
     clientCapturedAt: toUtcIso(row.client_captured_at),
   };
+}
+
+function summarizeAttendance(punches) {
+  const groups = new Map();
+  for (const punch of punches) {
+    const key = `${punch.employeeId}:${punch.workDate}`;
+    if (!groups.has(key)) {
+      groups.set(key, {
+        employeeId: punch.employeeId,
+        employeeName: punch.employeeName,
+        employeeEmail: punch.employeeEmail,
+        workDate: punch.workDate,
+        punchIn: null,
+        punchOut: null,
+      });
+    }
+    const group = groups.get(key);
+    if (punch.punchType === 'in') group.punchIn = punch;
+    if (punch.punchType === 'out') group.punchOut = punch;
+  }
+
+  return [...groups.values()].map((group) => {
+    const workedSeconds = group.punchIn && group.punchOut
+      ? workedSecondsBetween(group.punchIn.occurredAt, group.punchOut.occurredAt)
+      : 0;
+    return {
+      ...group,
+      workedSeconds,
+      workedHours: Number((workedSeconds / 3600).toFixed(2)),
+      status: group.punchOut ? 'complete' : group.punchIn ? 'in_progress' : 'incomplete',
+    };
+  }).sort((a, b) => a.employeeName.localeCompare(b.employeeName) || a.workDate.localeCompare(b.workDate));
 }
 
 function serializeLeave(row) {
@@ -92,7 +124,8 @@ export function createAdminWorkforceRouter(database = pool, {
       params,
     );
 
-    res.json({ data: rows.map(serializeAttendance), range });
+    const punches = rows.map(serializeAttendance);
+    res.json({ data: punches, summary: summarizeAttendance(punches), range });
   }));
 
   router.get('/leave', asyncHandler(async (req, res) => {

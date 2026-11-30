@@ -117,6 +117,11 @@ export function createAuthRouter(database = pool, authMiddleware, {
 
   router.post('/login', authLimiter, turnstileMiddleware, asyncHandler(async (req, res) => {
     const { errors, value } = validateLogin(req.body);
+    const portal = req.body?.portal;
+
+    if (portal !== undefined && !['admin', 'employee'].includes(portal)) {
+      errors.portal = 'Choose a valid sign-in portal.';
+    }
 
     if (Object.keys(errors).length > 0) {
       return res.status(400).json({ error: 'Validation failed.', errors });
@@ -130,6 +135,15 @@ export function createAuthRouter(database = pool, authMiddleware, {
 
     if (!user || !(await verifyPassword(value.password, user.password_hash))) {
       return res.status(401).json({ error: 'Email or password is incorrect.' });
+    }
+
+    if ((portal === 'admin' && user.role !== 'admin') || (portal === 'employee' && user.role === 'admin')) {
+      return res.status(403).json({
+        error: portal === 'admin'
+          ? 'Use the employee sign-in page for this account.'
+          : 'Use the administrator sign-in page for this account.',
+        code: 'WRONG_PORTAL',
+      });
     }
 
     if (user.status !== 'active') {

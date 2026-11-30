@@ -1,4 +1,5 @@
 import express from 'express';
+import swaggerUi from 'swagger-ui-express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { existsSync } from 'node:fs';
@@ -18,6 +19,8 @@ import { createAdminWorkforceRouter } from './routes/adminWorkforce.js';
 import { verifyTurnstile } from './turnstile.js';
 import { createRateLimiters } from './middleware/rateLimiters.js';
 import { createErrorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { sendMail } from './services/mail.js';
+import { openapiSpec } from './swagger.js';
 
 const clientDirectory = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
 
@@ -25,7 +28,7 @@ export function createApp(database = pool, {
   authMiddleware,
   turnstileMiddleware = verifyTurnstile,
   rateLimiters = createRateLimiters(),
-  emailSender,
+  emailSender = sendMail,
 } = {}) {
   const app = express();
   const authenticate = authMiddleware || createAuthMiddleware(database);
@@ -34,6 +37,18 @@ export function createApp(database = pool, {
   app.use(cors({ origin: config.clientOrigin, credentials: true }));
   app.use(cookieParser());
   app.use(express.json({ limit: '100kb' }));
+
+  app.get('/api-docs.json', (req, res) => {
+    res.set('Cache-Control', 'no-store').json(openapiSpec);
+  });
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapiSpec, {
+    customSiteTitle: 'PeopleHub API Docs',
+    swaggerOptions: {
+      docExpansion: 'none',
+      persistAuthorization: false,
+      tryItOutEnabled: true,
+    },
+  }));
 
   app.get('/api/health', async (req, res, next) => {
     try {
@@ -73,7 +88,7 @@ export function createApp(database = pool, {
     turnstileMiddleware,
     emailSender,
   }));
-  app.use('/api/admin/onboarding', authenticate, requireAdmin, createOnboardingReviewRouter(database));
+  app.use('/api/admin/onboarding', authenticate, requireAdmin, createOnboardingReviewRouter(database, { emailSender }));
   app.use('/api/admin/workforce', authenticate, requireAdmin, createAdminWorkforceRouter(database, {
     mutationLimiter: rateLimiters.mutation,
   }));

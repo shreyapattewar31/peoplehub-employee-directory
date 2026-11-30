@@ -1,5 +1,7 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { pool } from '../db.js';
+import { config } from '../config.js';
 import { auditedTransaction } from '../audit.js';
 import { cloudinaryDocuments } from '../services/cloudinary.js';
 import { toUtcIso } from '../utils/time.js';
@@ -74,14 +76,30 @@ function serializeApplication(application, documents) {
     status: application.status,
     accountStatus: application.account_status,
     onboardingStatus: application.onboarding_status,
+    canActivate: application.onboarding_status === 'approved' && !application.user_record_id,
+    activationUrl: application.activation_url || null,
     employeeName: application.employee_name,
     submittedAt: toUtcIso(application.submitted_at),
     documents,
   };
 }
 
+function createActivationToken() {
+  const token = randomBytes(32).toString('base64url');
+  return {
+    token,
+    tokenHash: createHash('sha256').update(token).digest('hex'),
+    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+  };
+}
+
+function buildActivationUrl(token) {
+  return `${config.publicAppUrl.replace(/\/+$/, '')}/employee/activate#token=${encodeURIComponent(token)}`;
+}
+
 export function createOnboardingReviewRouter(database = pool, {
   documentService = cloudinaryDocuments,
+  emailSender,
 } = {}) {
   const router = Router();
 
@@ -301,21 +319,96 @@ export function createOnboardingReviewRouter(database = pool, {
           `UPDATE employees SET onboarding_status = ? WHERE id = ?`,
           [decision, application.employee_id],
         );
-        await connection.query(
-          `UPDATE users SET status = ? WHERE id = ?`,
-          [decision === 'approved' ? 'active' : 'blocked', application.user_record_id],
-        );
 
-        return { application, employeeId: application.employee_id };
+        let activationToken = null;
+        if (application.user_record_id) {
+          await connection.query(
+            `UPDATE users SET status = ? WHERE id = ?`,
+            [decision === 'approved' ? 'active' : 'blocked', application.user_record_id],
+          );
+        } else if (decision === 'approved') {
+          const activation = createActivationToken();
+          activationToken = activation.token;
+          await connection.query(
+            `UPDATE onboarding_applications
+             SET activation_token_hash = ?, activation_expires_at = ?, activated_at = NULL
+             WHERE id = ?`,
+            [activation.tokenHash, activation.expiresAt, application.id],
+          );
+        }
+
+        return { application, employeeId: application.employee_id, activationToken };
       },
     );
 
+    const activationUrl = result.activationToken ? buildActivationUrl(result.activationToken) : null;
+    let emailSent = false;
+
+    if (activationUrl && emailSender) {
+      try {
+        await emailSender({
+          to: result.application.email,
+          subject: 'PeopleHub employee account activation',
+          text: `Your employee onboarding is approved. Create your account password using this secure link:\n${activationUrl}\n\nThe link expires in 7 days.`,
+        });
+        emailSent = true;
+      } catch {
+        emailSent = false;
+      }
+    }
+
+    result.application.onboarding_status = decision;
+    if (result.application.user_record_id) {
+      result.application.account_status = decision === 'approved' ? 'active' : 'blocked';
+    }
+    result.application.activation_url = activationUrl;
     return res.json({
       data: serializeApplication(result.application, await getDocuments(database, req.params.id)),
+      emailSent,
       message: decision === 'approved'
-        ? 'Employee approved. Their account can now sign in.'
+        ? activationUrl
+          ? 'Employee approved. Send the activation link so they can create their account.'
+          : 'Employee approved. Their account can now sign in.'
         : 'Employee onboarding rejected. Sign-in remains blocked.',
     });
+  }));
+
+  router.post('/applications/:id/activation-link', asyncHandler(async (req, res) => {
+    if (!APPLICATION_ID_PATTERN.test(req.params.id)) {
+      return res.status(404).json({ error: 'Onboarding application not found.' });
+    }
+
+    const result = await auditedTransaction(
+      database,
+      req.user,
+      {
+        action: 'onboarding.activation_link_created',
+        entityType: 'onboarding',
+        entityId: null,
+        summary: `Created an employee activation link for ${req.params.id}.`,
+        details: { applicationId: req.params.id },
+        ipAddress: req.ip,
+      },
+      async (connection) => {
+        const application = await getApplication(connection, req.params.id, { forUpdate: true });
+        if (!application || application.status !== 'submitted' || application.onboarding_status !== 'approved' || application.user_record_id) {
+          const error = new Error('This employee is not ready for account activation.');
+          error.status = 409;
+          throw error;
+        }
+
+        const activation = createActivationToken();
+        await connection.query(
+          `UPDATE onboarding_applications
+           SET activation_token_hash = ?, activation_expires_at = ?, activated_at = NULL
+           WHERE id = ?`,
+          [activation.tokenHash, activation.expiresAt, application.id],
+        );
+        return { application, activationToken: activation.token };
+      },
+    );
+
+    return res.json({ data: { activationUrl: buildActivationUrl(result.activationToken) } });
   }));
 
   return router;

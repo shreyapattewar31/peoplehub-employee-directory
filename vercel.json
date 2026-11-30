@@ -3,8 +3,15 @@
   "buildCommand": "npm run build",
   "outputDirectory": "frontend/dist",
   "rewrites": [
+    { "source": "/api-docs.json", "destination": "/api/index" },
+    { "source": "/api-docs", "destination": "/api/index" },
+    { "source": "/api-docs/:path*", "destination": "/api/index" },
     { "source": "/api/:path*", "destination": "/api/index" },
     { "source": "/login", "destination": "/index.html" },
+    { "source": "/admin", "destination": "/index.html" },
+    { "source": "/employee", "destination": "/index.html" },
+    { "source": "/employee/login", "destination": "/index.html" },
+    { "source": "/employee/activate", "destination": "/index.html" },
     { "source": "/onboarding", "destination": "/index.html" },
     { "source": "/onboarding/:path*", "destination": "/index.html" }
   ]

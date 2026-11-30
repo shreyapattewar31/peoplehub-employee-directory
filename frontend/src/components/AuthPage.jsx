@@ -14,20 +14,18 @@ const EMPTY_VALUES = {
   confirmPassword: '',
 };
 
-export default function AuthPage({ initialMode = 'login', onboarding = false, completed = false }) {
+export default function AuthPage({ initialMode = 'login', portal = 'admin' }) {
   const { signIn, register, sessionError, refreshSession } = useAuth();
   const [mode, setMode] = useState(initialMode);
-  const draftKey = `auth.${onboarding ? 'onboarding' : 'standard'}`;
+  const isEmployee = portal === 'employee';
+  const draftKey = `auth.${portal}`;
   const [values, setValues] = useState(() => readDraft(draftKey, EMPTY_VALUES));
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const turnstileRef = useRef(null);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isComplete, setIsComplete] = useState(false);
-  const isRegistering = mode === 'register';
-  const isOnboardingRegister = onboarding && isRegistering;
-  const showCompletion = onboarding && (isComplete || completed);
+  const isRegistering = !isEmployee && mode === 'register';
 
   useEffect(() => {
     writeDraft(draftKey, values, ['password', 'confirmPassword']);
@@ -97,18 +95,15 @@ export default function AuthPage({ initialMode = 'login', onboarding = false, co
           name: values.name.trim(),
           email: values.email.trim(),
           password: values.password,
-          registrationSource: onboarding ? 'onboarding' : 'standard',
+          registrationSource: 'standard',
           ...turnstile,
         });
       } else {
-        await signIn({ email: values.email.trim(), password: values.password, ...turnstile });
+        await signIn({ email: values.email.trim(), password: values.password, portal, ...turnstile });
       }
 
       clearDraft(draftKey);
-      if (onboarding) {
-        window.history.replaceState({}, '', '/onboarding/complete');
-        setIsComplete(true);
-      }
+      window.location.assign(isEmployee ? '/employee' : '/admin');
     } catch (error) {
       if (error instanceof ApiError) {
         setErrors(error.errors);
@@ -172,21 +167,23 @@ export default function AuthPage({ initialMode = 'login', onboarding = false, co
         </div>
 
         <div className="auth-card">
-          {!showCompletion && (
-            <>
-              <p className="auth-eyebrow">{isOnboardingRegister ? 'Employee onboarding' : isRegistering ? 'Join the workspace' : 'Welcome back'}</p>
-              <h2>{isOnboardingRegister ? 'Join PeopleHub' : isRegistering ? 'Create your account' : 'Sign in to PeopleHub'}</h2>
-              <p className="auth-intro">
-                {isOnboardingRegister
-                  ? 'Create your member account for PeopleHub onboarding.'
-                  : isRegistering
-                    ? 'Create your account to sign in to PeopleHub.'
-                    : 'Enter your account details to continue to PeopleHub.'}
-              </p>
-            </>
+          <p className="auth-eyebrow">{isEmployee ? 'Employee access' : isRegistering ? 'Administrator setup' : 'Administration'}</p>
+          <h2>{isEmployee ? 'Employee sign in' : isRegistering ? 'Create the first administrator' : 'Administrator sign in'}</h2>
+          <p className="auth-intro">
+            {isEmployee
+              ? 'Sign in to your own attendance and leave dashboard.'
+              : isRegistering
+                ? 'Create the first administrator account for this workspace.'
+                : 'Enter your administrator account details to manage PeopleHub.'}
+          </p>
+          {isEmployee && (
+            <div className="member-notice auth-access-notice">
+              <Icon name="shield" size={18} />
+              <span>Approved employees receive an activation link after document verification. Use it to create your password, then sign in here.</span>
+            </div>
           )}
 
-          {!showCompletion && sessionError && (
+          {sessionError && (
             <div className="alert alert-error auth-session-error" role="alert">
               <Icon name="alert" size={18} />
               <div>
@@ -196,22 +193,9 @@ export default function AuthPage({ initialMode = 'login', onboarding = false, co
             </div>
           )}
 
-          {showCompletion ? (
-            <div className="onboarding-success" role="status">
-              <span className="onboarding-success-icon"><Icon name="check" size={28} /></span>
-              <p className="auth-eyebrow">Employee onboarding</p>
-              <h2>Your account is ready</h2>
-              <p className="auth-intro">
-                Your member account has been created. Use the main sign-in page to continue to PeopleHub.
-              </p>
-              <a className="button button-primary onboarding-signin-link" href="/login">
-                Go to sign in
-              </a>
-            </div>
-          ) : (
-            <>
-              {!onboarding && (
-                <div className="auth-tabs" role="group" aria-label="Account access">
+          <>
+              {!isEmployee && (
+                <div className="auth-tabs" role="group" aria-label="Administrator account access">
                   <button
                     type="button"
                     className={!isRegistering ? 'auth-tab-active' : ''}
@@ -226,7 +210,7 @@ export default function AuthPage({ initialMode = 'login', onboarding = false, co
                     aria-pressed={isRegistering}
                     onClick={() => switchMode('register')}
                   >
-                    Create account
+                    Create first admin
                   </button>
                 </div>
               )}
@@ -330,21 +314,21 @@ export default function AuthPage({ initialMode = 'login', onboarding = false, co
                 ? <span className="spinner" aria-hidden="true" />
                 : <Icon name={isRegistering ? 'check' : 'lock'} size={18} />}
               {isSubmitting
-                ? isRegistering ? 'Creating account…' : 'Signing in…'
-                : isRegistering ? 'Create account' : 'Sign in'}
+                ? isRegistering ? 'Creating administrator…' : 'Signing in…'
+                : isRegistering ? 'Create administrator' : 'Sign in'}
             </button>
           </form>
 
-              {!onboarding && (
+              {!isEmployee && (
                 <p className="auth-switch">
-                  {isRegistering ? 'Already have an account?' : 'New to PeopleHub?'}{' '}
+                  {isRegistering ? 'Administrator already created?' : 'Setting up PeopleHub?'}{' '}
                   <button type="button" onClick={() => switchMode(isRegistering ? 'login' : 'register')}>
-                    {isRegistering ? 'Sign in' : 'Create an account'}
+                    {isRegistering ? 'Administrator sign in' : 'Create first admin'}
                   </button>
                 </p>
               )}
-            </>
-          )}
+              {isEmployee && <p className="auth-switch"><a href="/">New employee? Complete onboarding</a></p>}
+          </>
         </div>
       </main>
     </div>

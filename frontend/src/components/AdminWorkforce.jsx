@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { decideLeaveRequest, listAdminAttendance, listAdminLeave } from '../api.js';
-import { formatDate, formatDateTime } from '../utils/format.js';
+import { formatDate, formatDateTime, formatDuration } from '../utils/format.js';
 import Icon from './Icon.jsx';
 import Pagination from './Pagination.jsx';
 
@@ -25,13 +25,17 @@ export default function AdminWorkforce({ initialTab = 'attendance' }) {
   const [action, setAction] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
   const loadData = useCallback(async () => {
     setIsLoading(true);
     setError('');
     try {
       if (tab === 'attendance') {
         const response = await listAdminAttendance({ date });
-        setAttendance(response.data);
+        setAttendance(response.summary || response.data);
       } else {
         const response = await listAdminLeave({ status, page, pageSize: 25 });
         setLeaves(response.data);
@@ -89,7 +93,7 @@ export default function AdminWorkforce({ initialTab = 'attendance' }) {
           attendance.length === 0 ? (
             <div className="empty-state"><Icon name="clock" size={30} /><h3>No attendance recorded</h3><p>Employee punches for this business date will appear here.</p></div>
           ) : (
-            <div className="table-scroll"><table className="portal-table"><thead><tr><th>Employee</th><th>Punch</th><th>Time</th><th>Location</th><th>Accuracy</th></tr></thead><tbody>{attendance.map((punch) => <tr key={punch.id}><td><strong>{punch.employeeName}</strong><small>{punch.employeeEmail}</small></td><td><span className={`status-badge status-${punch.punchType === 'in' ? 'approved' : 'pending'}`}>{punch.punchType === 'in' ? 'In' : 'Out'}</span></td><td>{formatDateTime(punch.occurredAt)}</td><td>{punch.latitude?.toFixed(5)}, {punch.longitude?.toFixed(5)}</td><td>{punch.accuracyM?.toFixed(1)} m</td></tr>)}</tbody></table></div>
+            <div className="table-scroll"><table className="portal-table"><thead><tr><th>Employee</th><th>Punch in</th><th>Punch out</th><th>Working hours</th><th>Status</th><th>Location</th></tr></thead><tbody>{attendance.map((record) => <tr key={`${record.employeeId}:${record.workDate}`}><td><strong>{record.employeeName}</strong><small>{record.employeeEmail}</small></td><td>{record.punchIn ? formatDateTime(record.punchIn.occurredAt) : '—'}</td><td>{record.punchOut ? formatDateTime(record.punchOut.occurredAt) : '—'}</td><td><strong>{record.punchOut ? formatDuration(record.workedSeconds) : record.punchIn ? 'In progress' : '—'}</strong></td><td><span className={`status-badge status-${record.status === 'complete' ? 'approved' : 'pending'}`}>{record.status === 'complete' ? 'Complete' : record.status === 'in_progress' ? 'In progress' : 'Incomplete'}</span></td><td>{record.punchIn ? `${record.punchIn.latitude?.toFixed(5)}, ${record.punchIn.longitude?.toFixed(5)}` : '—'}<small>{record.punchIn ? `${record.punchIn.accuracyM?.toFixed(1)} m accuracy` : 'No location'}</small></td></tr>)}</tbody></table></div>
           )
         ) : leaves.length === 0 ? (
           <div className="empty-state"><Icon name="calendar" size={30} /><h3>No leave requests found</h3><p>Try another status filter.</p></div>

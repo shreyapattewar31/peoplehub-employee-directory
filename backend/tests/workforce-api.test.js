@@ -70,6 +70,26 @@ function geolocation(overrides = {}) {
   };
 }
 
+test('employee portal reports completed working hours for the business day', async () => {
+  const database = createMockDatabase([
+    [[{ id: 7, name: employee.name, email: employee.email, onboarding_status: 'approved' }]],
+    [[
+      { id: 1, punch_type: 'in', occurred_at: new Date('2026-11-28T02:00:00Z'), work_date: '2026-11-28' },
+      { id: 2, punch_type: 'out', occurred_at: new Date('2026-11-28T04:30:00Z'), work_date: '2026-11-28' },
+    ]],
+  ]);
+
+  await withServer(database, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/me`);
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.data.workedSeconds, 9000);
+    assert.equal(body.data.workedHours, 2.5);
+    assert.equal(body.data.attendanceStatus, 'complete');
+  });
+});
+
 test('attendance rejects missing or inaccurate geolocation before database work', async () => {
   const database = createMockDatabase([]);
 
@@ -225,27 +245,49 @@ test('rejecting leave requires a comment before database work', async () => {
   }, { adminAccess: true });
 });
 
-test('administrators can inspect attendance within a validated date range', async () => {
-  const database = createMockDatabase([[[{
-    id: 1,
-    employee_id: 7,
-    employee_name: employee.name,
-    employee_email: employee.email,
-    punch_type: 'in',
-    occurred_at: new Date('2026-11-28T02:00:00Z'),
-    work_date: '2026-11-28',
-    latitude: 19.076,
-    longitude: 72.8777,
-    accuracy_m: 25,
-    client_captured_at: new Date('2026-11-28T02:00:00Z'),
-  }]]]);
+test('administrators can inspect attendance and calculated working hours within a date range', async () => {
+  const database = createMockDatabase([[[
+    {
+      id: 1,
+      employee_id: 7,
+      employee_name: employee.name,
+      employee_email: employee.email,
+      punch_type: 'in',
+      occurred_at: new Date('2026-11-28T02:00:00Z'),
+      work_date: '2026-11-28',
+      latitude: 19.076,
+      longitude: 72.8777,
+      accuracy_m: 25,
+      client_captured_at: new Date('2026-11-28T02:00:00Z'),
+    },
+    {
+      id: 2,
+      employee_id: 7,
+      employee_name: employee.name,
+      employee_email: employee.email,
+      punch_type: 'out',
+      occurred_at: new Date('2026-11-28T04:30:00Z'),
+      work_date: '2026-11-28',
+      latitude: 19.076,
+      longitude: 72.8777,
+      accuracy_m: 30,
+      client_captured_at: new Date('2026-11-28T04:30:00Z'),
+    },
+  ]]]);
 
   await withServer(database, async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/admin/workforce/attendance?date=2026-11-28&employeeId=7`);
     const body = await response.json();
 
     assert.equal(response.status, 200);
+    assert.equal(body.data.length, 2);
     assert.equal(body.data[0].employeeName, employee.name);
+    assert.equal(body.summary.length, 1);
+    assert.equal(body.summary[0].workedSeconds, 9000);
+    assert.equal(body.summary[0].workedHours, 2.5);
+    assert.equal(body.summary[0].status, 'complete');
+    assert.equal(body.summary[0].punchIn.punchType, 'in');
+    assert.equal(body.summary[0].punchOut.punchType, 'out');
     assert.deepEqual(database.calls[0].params, ['2026-11-28', '2026-11-28', 7]);
   }, { adminAccess: true });
 });

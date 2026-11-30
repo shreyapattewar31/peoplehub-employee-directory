@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 const VERSION = '001_expandPeopleHub';
-const CHECKSUM = createHash('sha256').update(VERSION).digest('hex');
+const CHECKSUM = createHash('sha256').update(`${VERSION}:employee-activation`).digest('hex');
 
 async function hasColumn(connection, databaseName, table, column) {
   const [rows] = await connection.query(
@@ -82,11 +82,15 @@ export async function runMigrations(connection, databaseName) {
       user_id INT UNSIGNED NULL,
       employee_id INT UNSIGNED NULL,
       submitted_at DATETIME(6) NULL,
+      activation_token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+      activation_expires_at DATETIME(6) NULL,
+      activated_at DATETIME(6) NULL,
       expires_at DATETIME(6) NOT NULL,
       created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
       updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
       PRIMARY KEY (id),
       UNIQUE KEY uq_onboarding_applications_token (token_hash),
+      UNIQUE KEY uq_onboarding_applications_activation_token (activation_token_hash),
       UNIQUE KEY uq_onboarding_applications_user (user_id),
       KEY idx_onboarding_applications_email (email),
       KEY idx_onboarding_applications_status (status),
@@ -96,6 +100,11 @@ export async function runMigrations(connection, databaseName) {
       CONSTRAINT fk_onboarding_applications_employee FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
   );
+
+  await addColumn(connection, databaseName, 'onboarding_applications', 'activation_token_hash', 'activation_token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER submitted_at');
+  await addColumn(connection, databaseName, 'onboarding_applications', 'activation_expires_at', 'activation_expires_at DATETIME(6) NULL AFTER activation_token_hash');
+  await addColumn(connection, databaseName, 'onboarding_applications', 'activated_at', 'activated_at DATETIME(6) NULL AFTER activation_expires_at');
+  await addIndex(connection, databaseName, 'onboarding_applications', 'uq_onboarding_applications_activation_token', 'UNIQUE INDEX uq_onboarding_applications_activation_token (activation_token_hash)');
 
   await connection.query(
     `CREATE TABLE IF NOT EXISTS onboarding_documents (

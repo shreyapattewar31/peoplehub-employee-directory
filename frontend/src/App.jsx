@@ -5,6 +5,7 @@ import ActivityLog from './components/ActivityLog.jsx';
 import AuthPage from './components/AuthPage.jsx';
 import DeleteEmployeeModal from './components/DeleteEmployeeModal.jsx';
 import EmployeeForm from './components/EmployeeForm.jsx';
+import EmployeeActivationPage from './components/EmployeeActivationPage.jsx';
 import EmployeePortal from './components/EmployeePortal.jsx';
 import EmployeeTable, { EmployeeTableSkeleton } from './components/EmployeeTable.jsx';
 import Icon from './components/Icon.jsx';
@@ -37,20 +38,46 @@ export default function App() {
 
   const pathname = window.location.pathname.replace(/\/+$/, '');
   const isOnboarding = pathname === '' || pathname === '/onboarding' || pathname === '/onboarding/complete';
+  const isEmployeeEntry = pathname === '/employee/login' || pathname === '/employee';
+  const isAdminEntry = pathname === '/login' || pathname === '/admin';
 
   if (isOnboarding) {
     return <OnboardingPage completed={pathname === '/onboarding/complete'} />;
   }
 
+  if (pathname === '/employee/activate') {
+    return <EmployeeActivationPage />;
+  }
+
+  if (pathname === '/employee/login') {
+    return <AuthPage portal="employee" />;
+  }
+
+  if (pathname === '/login') {
+    return <AuthPage portal="admin" />;
+  }
+
+  if (pathname === '/employee') {
+    return user?.role === 'user'
+      ? <EmployeePortal user={user} onLogout={signOut} />
+      : <AuthPage portal="employee" />;
+  }
+
+  if (pathname === '/admin') {
+    return user?.role === 'admin'
+      ? <EmployeeDirectory user={user} onLogout={signOut} />
+      : <AuthPage portal="admin" />;
+  }
+
   if (!user) {
-    return <AuthPage initialMode="login" />;
+    return isEmployeeEntry ? <AuthPage portal="employee" /> : <AuthPage portal="admin" />;
   }
 
   if (user.role !== 'admin') {
-    return <EmployeePortal user={user} onLogout={signOut} />;
+    return isAdminEntry ? <AuthPage portal="admin" /> : <EmployeePortal user={user} onLogout={signOut} />;
   }
 
-  return <EmployeeDirectory user={user} onLogout={signOut} />;
+  return isEmployeeEntry ? <AuthPage portal="employee" /> : <EmployeeDirectory user={user} onLogout={signOut} />;
 }
 
 function EmployeeDirectory({ user, onLogout }) {
@@ -245,7 +272,7 @@ function EmployeeDirectory({ user, onLogout }) {
           <button type="button" className="mobile-nav-close" onClick={() => setIsMobileNavOpen(false)} aria-label="Close navigation">
             <Icon name="x" size={20} />
           </button>
-          <a className="brand" href="/login" aria-label="PeopleHub employee directory home">
+          <a className="brand" href="/admin" aria-label="PeopleHub employee directory home">
             <span className="brand-mark"><Icon name="users" size={21} /></span>
             <span>PeopleHub</span>
             <span className="portal-badge">Portal</span>
@@ -353,7 +380,7 @@ function EmployeeDirectory({ user, onLogout }) {
             <button type="button" className="mobile-menu-button" onClick={() => setIsMobileNavOpen(true)} aria-label="Open navigation" aria-expanded={isMobileNavOpen}>
               <Icon name="menu" size={21} />
             </button>
-            <a className="mobile-brand" href="/login" aria-label="PeopleHub home">
+            <a className="mobile-brand" href="/admin" aria-label="PeopleHub home">
               <span className="brand-mark"><Icon name="users" size={19} /></span>
               <span>PeopleHub</span>
             </a>

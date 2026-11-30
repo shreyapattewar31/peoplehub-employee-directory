@@ -46,10 +46,7 @@ export default function OnboardingPage({ completed = false }) {
   const [profile, setProfile] = useState(() => readDraft(DRAFT_KEY, EMPTY_PROFILE));
   const [documents, setDocuments] = useState({});
   const [step, setStep] = useState(1);
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [accepted, setAccepted] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [uploading, setUploading] = useState('');
@@ -166,10 +163,6 @@ export default function OnboardingPage({ completed = false }) {
     event.preventDefault();
     const nextErrors = {};
 
-    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
-      nextErrors.password = 'Use at least 8 characters with a letter and a number.';
-    }
-    if (password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.';
     if (!accepted) nextErrors.accepted = 'Confirm that your information and documents are accurate.';
     if (!allDocumentsUploaded) nextErrors.documents = 'Upload all three required documents.';
     if (Object.keys(nextErrors).length > 0) {
@@ -188,7 +181,7 @@ export default function OnboardingPage({ completed = false }) {
         return;
       }
 
-      await submitOnboardingApplication(applicationId, { password, confirmPassword, ...turnstile });
+      await submitOnboardingApplication(applicationId, turnstile);
       clearDraft(DRAFT_KEY);
       try {
         window.sessionStorage.removeItem(APPLICATION_KEY);
@@ -228,8 +221,8 @@ export default function OnboardingPage({ completed = false }) {
             <span className="onboarding-success-icon"><Icon name="check" size={28} /></span>
             <p className="auth-eyebrow">Submitted successfully</p>
             <h2>Waiting for administrator approval</h2>
-            <p className="auth-intro">Sign-in stays blocked until your Aadhaar, PAN, and bank documents are verified and your onboarding is approved.</p>
-            <a className="button button-primary onboarding-signin-link" href="/login">Go to sign in</a>
+            <p className="auth-intro">After approval, you will receive a secure activation link to create your employee password. Sign-in stays blocked until your documents are verified.</p>
+            <a className="button button-primary onboarding-signin-link" href="/employee/login">Go to employee sign in</a>
           </div>
         </main>
       </div>
@@ -261,7 +254,7 @@ export default function OnboardingPage({ completed = false }) {
         <div className="auth-mobile-brand"><span className="brand-mark"><Icon name="users" size={19} /></span><span>PeopleHub</span></div>
         <div className="auth-card onboarding-card">
           <ol className="onboarding-steps" aria-label="Onboarding progress">
-            {['Profile', 'Documents', 'Account'].map((label, index) => (
+            {['Profile', 'Documents', 'Review'].map((label, index) => (
               <li key={label} className={step === index + 1 ? 'is-current' : step > index + 1 ? 'is-complete' : ''}>
                 <span>{step > index + 1 ? <Icon name="check" size={14} /> : index + 1}</span>
                 {label}
@@ -274,13 +267,13 @@ export default function OnboardingPage({ completed = false }) {
           ) : (
             <>
               <p className="auth-eyebrow">Step {step} of 3</p>
-              <h2>{step === 1 ? 'Employee details' : step === 2 ? 'Required documents' : 'Create your sign-in'}</h2>
+              <h2>{step === 1 ? 'Employee details' : step === 2 ? 'Required documents' : 'Review and submit'}</h2>
               <p className="auth-intro">
                 {step === 1
                   ? 'Enter the details your administrator will review.'
                   : step === 2
                     ? 'PDF, DOC, DOCX, JPG, PNG, or WebP. Maximum 5 MB per document.'
-                    : 'Choose a password. You can sign in only after administrator approval.'}
+                    : 'Submit your documents for verification. Your activation link is sent only after administrator approval.'}
               </p>
 
               {(submitError || errors.form) && (
@@ -362,7 +355,7 @@ export default function OnboardingPage({ completed = false }) {
                   <div className="onboarding-actions">
                     <button type="button" className="button button-secondary" onClick={() => setStep(1)} disabled={isSubmitting}>Back</button>
                     <button type="button" className="button button-primary" onClick={() => setStep(3)} disabled={!allDocumentsUploaded || Boolean(uploading)}>
-                      Continue to account <Icon name="arrowRight" size={18} />
+                      Continue to review <Icon name="arrowRight" size={18} />
                     </button>
                   </div>
                 </div>
@@ -370,20 +363,7 @@ export default function OnboardingPage({ completed = false }) {
 
               {step === 3 && (
                 <form className="auth-form" onSubmit={handleSubmit} noValidate>
-                  <div className="auth-field">
-                    <label htmlFor="onboarding-password">Password</label>
-                    <div className="auth-input-wrap">
-                      <Icon name="lock" size={18} />
-                      <input id="onboarding-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => { setPassword(event.target.value); setErrors((current) => ({ ...current, password: '' })); }} maxLength={72} autoComplete="new-password" disabled={isSubmitting} />
-                      <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? 'Hide password' : 'Show password'}><Icon name={showPassword ? 'eyeOff' : 'eye'} size={18} /></button>
-                    </div>
-                    {errors.password ? <p className="field-error">{errors.password}</p> : <p className="field-help">Use 8 or more characters with a letter and a number.</p>}
-                  </div>
-                  <div className="auth-field">
-                    <label htmlFor="onboarding-confirm-password">Confirm password</label>
-                    <input id="onboarding-confirm-password" type={showPassword ? 'text' : 'password'} value={confirmPassword} onChange={(event) => { setConfirmPassword(event.target.value); setErrors((current) => ({ ...current, confirmPassword: '' })); }} maxLength={72} autoComplete="new-password" disabled={isSubmitting} />
-                    {errors.confirmPassword && <p className="field-error">{errors.confirmPassword}</p>}
-                  </div>
+                  <div className="member-notice"><Icon name="shield" size={18} /><span>Your account is not created yet. An administrator must verify all three documents before your activation link is released.</span></div>
                   <label className="onboarding-consent">
                     <input type="checkbox" checked={accepted} onChange={(event) => { setAccepted(event.target.checked); setErrors((current) => ({ ...current, accepted: '' })); }} disabled={isSubmitting} />
                     <span>I confirm that my profile and identity documents are accurate and authorize administrator verification.</span>

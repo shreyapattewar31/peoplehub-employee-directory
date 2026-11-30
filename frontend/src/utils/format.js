@@ -85,6 +85,13 @@ export function formatDateTime(value) {
   return `${dateText}, ${timeText}`;
 }
 
+export function formatDuration(seconds) {
+  const totalMinutes = Math.max(0, Math.floor(Number(seconds || 0) / 60));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+}
+
 export function getInitials(name) {
   return String(name)
     .trim()

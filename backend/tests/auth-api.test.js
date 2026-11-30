@@ -219,6 +219,88 @@ test('login creates a session for valid credentials', async () => {
   });
 });
 
+test('login rejects an invalid portal before database work', async () => {
+  const database = createMockDatabase([]);
+
+  await withServer(database, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'avery@example.com', password: 'Directory123', portal: 'unknown' }),
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 400);
+    assert.ok(body.errors.portal);
+    assert.equal(database.calls.length, 0);
+  });
+});
+
+test('login keeps administrator and employee accounts in their own portals', async () => {
+  const passwordHash = await hashPassword('Directory123');
+
+  for (const account of [
+    { role: 'admin', portal: 'employee', message: /administrator sign-in page/i },
+    { role: 'user', portal: 'admin', message: /employee sign-in page/i },
+  ]) {
+    const database = createMockDatabase([[[{
+      id: account.role === 'admin' ? 4 : 7,
+      name: 'PeopleHub User',
+      email: 'user@example.com',
+      password_hash: passwordHash,
+      role: account.role,
+      status: 'active',
+      created_at: '2026-11-27 10:00:00',
+    }]]]);
+
+    await withServer(database, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'user@example.com', password: 'Directory123', portal: account.portal }),
+      });
+      const body = await response.json();
+
+      assert.equal(response.status, 403);
+      assert.equal(body.code, 'WRONG_PORTAL');
+      assert.match(body.error, account.message);
+      assert.equal(response.headers.get('set-cookie'), null);
+      assert.equal(database.calls.length, 1);
+    });
+  }
+});
+
+test('active employees can sign in through the employee portal', async () => {
+  const passwordHash = await hashPassword('Directory123');
+  const database = createMockDatabase([
+    [[{
+      id: 7,
+      name: 'Jordan Lee',
+      email: 'jordan@example.com',
+      password_hash: passwordHash,
+      role: 'user',
+      status: 'active',
+      created_at: '2026-11-27 10:00:00',
+    }]],
+    [{}],
+    [{ affectedRows: 0 }],
+    [{}],
+  ]);
+
+  await withServer(database, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'jordan@example.com', password: 'Directory123', portal: 'employee' }),
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.data.role, 'user');
+    assert.ok(sessionCookie(response)?.startsWith(`${SESSION_COOKIE_NAME}=`));
+  });
+});
+
 test('login blocks pending accounts until administrator approval', async () => {
   const passwordHash = await hashPassword('Directory123');
   const database = createMockDatabase([[[{

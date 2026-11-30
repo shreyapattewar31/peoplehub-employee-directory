@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { pool } from '../db.js';
 import { config } from '../config.js';
 import { auditedTransaction, recordAudit } from '../audit.js';
-import { hashPassword } from '../auth.js';
+import { hashPassword, serializeUser } from '../auth.js';
 import { validateRegistration } from '../authValidation.js';
 import { validateEmployee } from '../validation.js';
 import { cloudinaryDocuments } from '../services/cloudinary.js';
@@ -64,6 +64,25 @@ async function getApplication(database, req, { forUpdate = false } = {}) {
     `SELECT id, email, profile, status, user_id, employee_id, submitted_at, expires_at
      FROM onboarding_applications
      WHERE token_hash = ? AND status = 'draft' AND expires_at > UTC_TIMESTAMP(6)
+     ${forUpdate ? 'LIMIT 1 FOR UPDATE' : 'LIMIT 1'}`,
+    [hashOnboardingToken(token)],
+  );
+
+  return rows[0] || null;
+}
+
+async function getActivationApplication(database, token, { forUpdate = false } = {}) {
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(token)) {
+    return null;
+  }
+
+  const [rows] = await database.query(
+    `SELECT a.id, a.email, a.profile, a.status, a.user_id, a.employee_id, a.activation_expires_at,
+            e.name, e.onboarding_status, e.deleted_at
+     FROM onboarding_applications a
+     INNER JOIN employees e ON e.id = a.employee_id
+     WHERE a.activation_token_hash = ? AND a.activated_at IS NULL
+       AND a.activation_expires_at > UTC_TIMESTAMP(6) AND a.status = 'submitted'
      ${forUpdate ? 'LIMIT 1 FOR UPDATE' : 'LIMIT 1'}`,
     [hashOnboardingToken(token)],
   );
@@ -304,22 +323,6 @@ export function createOnboardingApplicationsRouter(database = pool, {
     }
 
     const profile = parseProfile(application.profile);
-    const { errors, value } = validateRegistration({
-      name: profile.name,
-      email: profile.email,
-      password: req.body?.password,
-      registrationSource: 'onboarding',
-    });
-
-    if (req.body?.confirmPassword !== value.password) {
-      errors.confirmPassword = 'Password confirmation does not match.';
-    }
-
-    if (Object.keys(errors).length > 0) {
-      return res.status(400).json({ error: 'Validation failed.', errors });
-    }
-
-    const passwordHash = await hashPassword(value.password);
     let result;
 
     try {
@@ -396,30 +399,14 @@ export function createOnboardingApplicationsRouter(database = pool, {
             employeeId = employeeResult.insertId;
           }
 
-          const [userResult] = await connection.query(
-            `INSERT INTO users (name, email, password_hash, role, employee_id, status)
-             VALUES (?, ?, ?, 'user', ?, 'pending')`,
-            [profile.name, profile.email, passwordHash, employeeId],
-          );
-
           await connection.query(
             `UPDATE onboarding_applications
-             SET status = 'submitted', user_id = ?, employee_id = ?, submitted_at = UTC_TIMESTAMP(6)
+             SET status = 'submitted', employee_id = ?, submitted_at = UTC_TIMESTAMP(6)
              WHERE id = ?`,
-            [userResult.insertId, employeeId, lockedApplication.id],
+            [employeeId, lockedApplication.id],
           );
 
-          await recordAudit(connection, {
-            user: { id: null, name: profile.name, email: profile.email },
-            action: 'account.registered',
-            entityType: 'account',
-            entityId: userResult.insertId,
-            summary: `${profile.name} registered an employee account pending approval.`,
-            details: { role: 'user', source: 'onboarding', status: 'pending' },
-            ipAddress: req.ip,
-          });
-
-          return { applicationId: lockedApplication.id, employeeId, userId: userResult.insertId };
+          return { applicationId: lockedApplication.id, employeeId };
         },
       );
     } catch (error) {
@@ -437,8 +424,108 @@ export function createOnboardingApplicationsRouter(database = pool, {
       data: {
         applicationId: result.applicationId,
         status: 'submitted',
-        message: 'Your onboarding was submitted. An administrator will review your documents before sign-in is enabled.',
+        message: 'Your onboarding was submitted. After document approval, you will receive a secure link to create your employee account.',
       },
+    });
+  }));
+
+  router.get('/activation', submissionLimiter, asyncHandler(async (req, res) => {
+    const application = await getActivationApplication(database, req.query?.token);
+    if (!application || application.onboarding_status !== 'approved' || application.deleted_at) {
+      return res.status(404).json({ error: 'This activation link is invalid or expired.' });
+    }
+
+    const profile = parseProfile(application.profile);
+    return res.json({ data: { name: profile.name, email: application.email } });
+  }));
+
+  router.post('/activate', submissionLimiter, turnstileMiddleware, asyncHandler(async (req, res) => {
+    const token = req.body?.token;
+    const application = await getActivationApplication(database, token);
+    if (!application || application.onboarding_status !== 'approved' || application.deleted_at) {
+      return res.status(404).json({ error: 'This activation link is invalid or expired.' });
+    }
+
+    const profile = parseProfile(application.profile);
+    const { errors, value } = validateRegistration({
+      name: profile.name,
+      email: profile.email,
+      password: req.body?.password,
+      registrationSource: 'onboarding',
+    });
+    if (req.body?.confirmPassword !== value.password) {
+      errors.confirmPassword = 'Password confirmation does not match.';
+    }
+    if (Object.keys(errors).length > 0) {
+      return res.status(400).json({ error: 'Validation failed.', errors });
+    }
+
+    const passwordHash = await hashPassword(value.password);
+    let account;
+
+    try {
+      account = await auditedTransaction(
+        database,
+        { id: null, name: profile.name, email: profile.email },
+        {
+          action: 'account.registered',
+          entityType: 'account',
+          entityId: null,
+          summary: `${profile.name} created an employee account after onboarding approval.`,
+          details: { role: 'user', source: 'onboarding_activation', status: 'active' },
+          ipAddress: req.ip,
+        },
+        async (connection) => {
+          const lockedApplication = await getActivationApplication(connection, token, { forUpdate: true });
+          if (!lockedApplication || lockedApplication.onboarding_status !== 'approved' || lockedApplication.deleted_at) {
+            const error = new Error('This activation link is invalid or expired.');
+            error.status = 404;
+            throw error;
+          }
+
+          const [emailUsers] = await connection.query('SELECT id FROM users WHERE email = ? FOR UPDATE', [profile.email]);
+          const [employeeUsers] = await connection.query('SELECT id FROM users WHERE employee_id = ? FOR UPDATE', [lockedApplication.employee_id]);
+          if (emailUsers.length > 0 || employeeUsers.length > 0) {
+            const error = new Error('An employee account already exists for this application.');
+            error.status = 409;
+            throw error;
+          }
+
+          const [result] = await connection.query(
+            `INSERT INTO users (name, email, password_hash, role, employee_id, status)
+             VALUES (?, ?, ?, 'user', ?, 'active')`,
+            [profile.name, profile.email, passwordHash, lockedApplication.employee_id],
+          );
+
+          await connection.query(
+            `UPDATE onboarding_applications
+             SET user_id = ?, activated_at = UTC_TIMESTAMP(6), activation_token_hash = NULL, activation_expires_at = NULL
+             WHERE id = ?`,
+            [result.insertId, lockedApplication.id],
+          );
+
+          return {
+            id: result.insertId,
+            name: profile.name,
+            email: profile.email,
+            role: 'user',
+            status: 'active',
+            employee_id: lockedApplication.employee_id,
+            created_at: new Date(),
+            updated_at: new Date(),
+          };
+        },
+      );
+    } catch (error) {
+      if (error.code === 'ER_DUP_ENTRY') {
+        return res.status(409).json({ error: 'An employee account already exists for this application.' });
+      }
+      throw error;
+    }
+
+    return res.status(201).json({
+      data: serializeUser(account),
+      message: 'Your employee account is ready. Continue to employee sign-in.',
     });
   }));
 
