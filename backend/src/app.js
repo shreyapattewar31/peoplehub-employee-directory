@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import express from 'express';
 import swaggerUi from 'swagger-ui-express';
 import cors from 'cors';
@@ -22,7 +23,15 @@ import { createErrorHandler, notFoundHandler } from './middleware/errorHandler.j
 import { sendMail } from './services/mail.js';
 import { openapiSpec } from './swagger.js';
 
+const require = createRequire(import.meta.url);
 const clientDirectory = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
+const swaggerAssets = new Map([
+  ['swagger-ui.css', require.resolve('swagger-ui-dist/swagger-ui.css')],
+  ['swagger-ui-bundle.js', require.resolve('swagger-ui-dist/swagger-ui-bundle.js')],
+  ['swagger-ui-standalone-preset.js', require.resolve('swagger-ui-dist/swagger-ui-standalone-preset.js')],
+  ['favicon-16x16.png', require.resolve('swagger-ui-dist/favicon-16x16.png')],
+  ['favicon-32x32.png', require.resolve('swagger-ui-dist/favicon-32x32.png')],
+]);
 
 export function createApp(database = pool, {
   authMiddleware,
@@ -55,7 +64,15 @@ export function createApp(database = pool, {
   app.get(['/api-docs', '/api-docs/'], (req, res) => {
     res.set('Cache-Control', 'no-store').type('html').send(swaggerHtml);
   });
-  app.use('/api/swagger-ui', swaggerUi.serve);
+  app.use('/api/swagger-ui', swaggerUi.serve[0]);
+  app.get('/api/swagger-ui/:asset', (req, res, next) => {
+    const assetPath = swaggerAssets.get(req.params.asset);
+    if (!assetPath) {
+      next();
+      return;
+    }
+    res.sendFile(assetPath);
+  });
 
   app.get('/api/health', async (req, res, next) => {
     try {
