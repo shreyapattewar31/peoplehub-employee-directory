@@ -111,11 +111,12 @@ test('All OpenAPI component references resolve', () => {
 test('Vercel sends documentation routes to the API before the SPA fallback', async () => {
   const vercelConfig = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8'));
   const sources = vercelConfig.rewrites.map((rewrite) => rewrite.source);
-  const documentationIndex = sources.indexOf('/api-docs/:path*');
+  const documentationIndex = sources.indexOf('/api-docs/');
   const apiIndex = sources.indexOf('/api/:path*');
 
   assert.ok(sources.includes('/api-docs.json'));
   assert.ok(sources.includes('/api-docs'));
+  assert.ok(sources.includes('/api-docs/'));
   assert.ok(documentationIndex >= 0);
   assert.ok(apiIndex > documentationIndex);
   assert.equal(vercelConfig.rewrites[documentationIndex].destination, '/api/index');
@@ -144,18 +145,24 @@ test('Swagger UI and its static assets are served without authentication', async
       assert.equal(response.status, 200);
       assert.match(response.headers.get('content-type'), /text\/html/);
       assert.match(html, /id="swagger-ui"/);
-      assert.match(html, /swagger-ui-init\.js/);
+      assert.match(html, /\/api\/swagger-ui\/swagger-ui-init\.js/);
+      assert.match(html, /\/api\/swagger-ui\/swagger-ui\.css/);
       assert.match(html, /PeopleHub API Docs/);
     }
 
-    const stylesheet = await fetch(`${baseUrl}/api-docs/swagger-ui.css`);
+    const stylesheet = await fetch(`${baseUrl}/api/swagger-ui/swagger-ui.css`);
     assert.equal(stylesheet.status, 200);
     assert.match(stylesheet.headers.get('content-type'), /text\/css/);
 
-    const bundle = await fetch(`${baseUrl}/api-docs/swagger-ui-bundle.js`);
+    const bundle = await fetch(`${baseUrl}/api/swagger-ui/swagger-ui-bundle.js`);
     assert.equal(bundle.status, 200);
     assert.match(bundle.headers.get('content-type'), /javascript/);
     assert.ok((await bundle.text()).length > 1000);
+
+    const init = await fetch(`${baseUrl}/api/swagger-ui/swagger-ui-init.js`);
+    assert.equal(init.status, 200);
+    assert.match(init.headers.get('content-type'), /javascript/);
+    assert.match(await init.text(), /PeopleHub API/);
     assert.equal(database.calls, 0);
   });
 });

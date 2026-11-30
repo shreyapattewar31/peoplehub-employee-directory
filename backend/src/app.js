@@ -38,17 +38,24 @@ export function createApp(database = pool, {
   app.use(cookieParser());
   app.use(express.json({ limit: '100kb' }));
 
-  app.get('/api-docs.json', (req, res) => {
-    res.set('Cache-Control', 'no-store').json(openapiSpec);
-  });
-  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapiSpec, {
+  const swaggerHtml = swaggerUi.generateHTML(openapiSpec, {
     customSiteTitle: 'PeopleHub API Docs',
     swaggerOptions: {
       docExpansion: 'none',
       persistAuthorization: false,
       tryItOutEnabled: true,
     },
-  }));
+  })
+    .replaceAll('./swagger-ui', '/api/swagger-ui/swagger-ui')
+    .replaceAll('./favicon', '/api/swagger-ui/favicon');
+
+  app.get('/api-docs.json', (req, res) => {
+    res.set('Cache-Control', 'no-store').json(openapiSpec);
+  });
+  app.get(['/api-docs', '/api-docs/'], (req, res) => {
+    res.set('Cache-Control', 'no-store').type('html').send(swaggerHtml);
+  });
+  app.use('/api/swagger-ui', swaggerUi.serve);
 
   app.get('/api/health', async (req, res, next) => {
     try {

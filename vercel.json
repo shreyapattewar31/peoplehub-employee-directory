@@ -5,7 +5,7 @@
   "rewrites": [
     { "source": "/api-docs.json", "destination": "/api/index" },
     { "source": "/api-docs", "destination": "/api/index" },
-    { "source": "/api-docs/:path*", "destination": "/api/index" },
+    { "source": "/api-docs/", "destination": "/api/index" },
     { "source": "/api/:path*", "destination": "/api/index" },
     { "source": "/login", "destination": "/index.html" },
     { "source": "/admin", "destination": "/index.html" },
