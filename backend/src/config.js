@@ -30,6 +30,9 @@ export const config = {
     secretKey: process.env.TURNSTILE_SECRET_KEY || (nodeEnv === 'production' ? '' : developmentTurnstileSecret),
     allowedHostnames: turnstileAllowedHostnames,
   },
+  fcm: {
+    serviceAccountJson: process.env.FCM_SERVICE_ACCOUNT_JSON || '',
+  },
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
     apiKey: process.env.CLOUDINARY_API_KEY || '',

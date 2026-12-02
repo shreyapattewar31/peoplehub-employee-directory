@@ -325,6 +325,38 @@ export const openapiSpec = {
         ),
       }),
     },
+    '/api/me/device-token': {
+      post: operation('Register a push device token', 'My Workspace', {
+        description: 'Stores the Firebase Cloud Messaging registration token of the signed-in account so leave decisions can send push notifications. Rate limit: 120 mutations per 15 minutes.',
+        security: sessionSecurity,
+        requestBody: jsonBody({
+          type: 'object',
+          required: ['token'],
+          properties: {
+            token: { type: 'string', minLength: 1, maxLength: 512 },
+            platform: { type: 'string', enum: ['android', 'ios', 'web'] },
+          },
+        }),
+        responses: withErrors(
+          createdJsonResponse('Device token registered.', {
+            type: 'object',
+            required: ['data'],
+            properties: { data: { type: 'object', properties: { registered: { type: 'boolean' } } } },
+          }),
+          400, 401, 429,
+        ),
+      }),
+      delete: operation('Remove a push device token', 'My Workspace', {
+        description: 'Called on sign-out so the device stops receiving pushes for this account.',
+        security: sessionSecurity,
+        requestBody: jsonBody({
+          type: 'object',
+          required: ['token'],
+          properties: { token: { type: 'string', minLength: 1, maxLength: 512 } },
+        }),
+        responses: withErrors({ 204: { description: 'Device token removed.' } }, 400, 401, 429),
+      }),
+    },
     '/api/me/leave': {
       get: operation('Get my leave requests', 'My Workspace', {
         security: sessionSecurity,

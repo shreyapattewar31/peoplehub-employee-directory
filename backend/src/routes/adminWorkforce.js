@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { pool } from '../db.js';
 import { config } from '../config.js';
 import { auditedTransaction } from '../audit.js';
+import { isFcmConfigured, notifyUser } from '../fcm.js';
 import { getBusinessDate, inclusiveDayCount, isValidDateString } from '../utils/businessDate.js';
 import { toUtcIso, workedSecondsBetween } from '../utils/time.js';
 import { validateId } from '../validation.js';
@@ -244,6 +245,22 @@ export function createAdminWorkforceRouter(database = pool, {
         return updatedRows[0];
       },
     );
+
+    // Awaited because serverless runtimes freeze once the response is sent.
+    try {
+      if (isFcmConfigured()) {
+        const [userRows] = await database.query('SELECT id FROM users WHERE employee_id = ? LIMIT 1', [leave.employee_id]);
+        if (userRows[0]) {
+          await notifyUser(database, userRows[0].id, {
+            title: decision === 'approved' ? 'Leave approved' : 'Leave rejected',
+            body: `${leave.leave_type} leave (${leave.start_date} to ${leave.end_date}) was ${decision}.`,
+            data: { type: 'leave_decision', leaveId: String(id), decision },
+          });
+        }
+      }
+    } catch {
+      // A push delivery failure must not undo an already committed decision.
+    }
 
     res.json({ data: serializeLeave(leave) });
   }));

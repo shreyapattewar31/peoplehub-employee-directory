@@ -295,6 +295,31 @@ export function createMeRouter(database = pool, {
     return res.status(201).json({ data: serializePunch(punch), businessDate: workDate });
   }));
 
+  router.post('/device-token', mutationLimiter, asyncHandler(async (req, res) => {
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    const platform = ['android', 'ios', 'web'].includes(req.body?.platform) ? req.body.platform : 'android';
+
+    if (!token || token.length > 512) {
+      return res.status(400).json({ error: 'Validation failed.', errors: { token: 'Provide a valid device token.' } });
+    }
+
+    await database.query(
+      `INSERT INTO device_tokens (user_id, token, platform) VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), platform = VALUES(platform), updated_at = CURRENT_TIMESTAMP(6)`,
+      [req.user.id, token, platform],
+    );
+    return res.status(201).json({ data: { registered: true } });
+  }));
+
+  router.delete('/device-token', mutationLimiter, asyncHandler(async (req, res) => {
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    if (!token) {
+      return res.status(400).json({ error: 'Validation failed.', errors: { token: 'Provide a valid device token.' } });
+    }
+    await database.query('DELETE FROM device_tokens WHERE user_id = ? AND token = ?', [req.user.id, token]);
+    return res.status(204).end();
+  }));
+
   router.get('/leave', requireEmployee, asyncHandler(async (req, res) => {
     const [rows] = await database.query(
       `SELECT id, employee_id, leave_type, start_date, end_date, day_count, reason, status,
