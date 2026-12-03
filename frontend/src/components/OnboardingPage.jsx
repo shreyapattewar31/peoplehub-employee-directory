@@ -17,9 +17,6 @@ const EMPTY_PROFILE = {
   name: '',
   email: '',
   phone: '',
-  department: '',
-  designation: '',
-  joining_date: '',
 };
 const DOCUMENTS = [
   { type: 'aadhaar', label: 'Aadhaar', help: 'Upload the front and back in one file.' },
@@ -103,9 +100,6 @@ export default function OnboardingPage({ completed = false }) {
     if (profile.name.trim().length < 2) nextErrors.name = 'Name must be at least 2 characters.';
     if (!EMAIL_PATTERN.test(profile.email.trim())) nextErrors.email = 'Enter a valid email address.';
     if (profile.phone.replace(/\D/g, '').length < 7) nextErrors.phone = 'Enter a valid phone number.';
-    if (!profile.department.trim()) nextErrors.department = 'Department is required.';
-    if (!profile.designation.trim()) nextErrors.designation = 'Designation is required.';
-    if (!profile.joining_date) nextErrors.joining_date = 'Joining date is required.';
     return nextErrors;
   };
 
@@ -242,7 +236,7 @@ export default function OnboardingPage({ completed = false }) {
           <h1>Join your team with a secure, paperless start.</h1>
           <p className="auth-showcase-description">Complete your profile, upload private identity documents, and submit your application for administrator review.</p>
           <div className="auth-feature-list">
-            <div><span><Icon name="user" size={17} /></span><p><strong>Your profile</strong><small>Employee and joining details.</small></p></div>
+            <div><span><Icon name="user" size={17} /></span><p><strong>Your profile</strong><small>Name, email, and phone.</small></p></div>
             <div><span><Icon name="upload" size={17} /></span><p><strong>Private documents</strong><small>Encrypted Cloudinary storage.</small></p></div>
             <div><span><Icon name="shield" size={17} /></span><p><strong>Admin verification</strong><small>Approval before account access.</small></p></div>
           </div>
@@ -283,37 +277,23 @@ export default function OnboardingPage({ completed = false }) {
               {step === 1 && (
                 <form className="auth-form onboarding-profile-form" onSubmit={saveProfile} noValidate>
                   <div className="onboarding-field-grid">
-                    <div className="auth-field">
+                    <div className="auth-field auth-field-full">
                       <label htmlFor="onboarding-name">Full name</label>
-                      <input id="onboarding-name" name="name" value={profile.name} onChange={updateProfile} maxLength={100} autoComplete="name" disabled={isSubmitting} />
-                      {errors.name && <p className="field-error">{errors.name}</p>}
+                      <input id="onboarding-name" name="name" value={profile.name} onChange={updateProfile} maxLength={100} autoComplete="name" placeholder="e.g. Avery Morgan" disabled={isSubmitting} />
+                      {errors.name ? <p className="field-error">{errors.name}</p> : <p className="field-help">Enter your first and last name.</p>}
                     </div>
                     <div className="auth-field">
                       <label htmlFor="onboarding-email">Email address</label>
-                      <input id="onboarding-email" name="email" type="email" value={profile.email} onChange={updateProfile} maxLength={255} autoComplete="email" disabled={isSubmitting} />
-                      {errors.email && <p className="field-error">{errors.email}</p>}
+                      <input id="onboarding-email" name="email" type="email" inputMode="email" value={profile.email} onChange={updateProfile} maxLength={255} autoComplete="email" placeholder="you@company.com" disabled={isSubmitting} />
+                      {errors.email ? <p className="field-error">{errors.email}</p> : <p className="field-help">Your activation link is sent here.</p>}
                     </div>
                     <div className="auth-field">
                       <label htmlFor="onboarding-phone">Phone number</label>
-                      <input id="onboarding-phone" name="phone" value={profile.phone} onChange={updateProfile} maxLength={20} autoComplete="tel" disabled={isSubmitting} />
-                      {errors.phone && <p className="field-error">{errors.phone}</p>}
-                    </div>
-                    <div className="auth-field">
-                      <label htmlFor="onboarding-department">Department</label>
-                      <input id="onboarding-department" name="department" value={profile.department} onChange={updateProfile} maxLength={100} disabled={isSubmitting} />
-                      {errors.department && <p className="field-error">{errors.department}</p>}
-                    </div>
-                    <div className="auth-field">
-                      <label htmlFor="onboarding-designation">Designation</label>
-                      <input id="onboarding-designation" name="designation" value={profile.designation} onChange={updateProfile} maxLength={100} disabled={isSubmitting} />
-                      {errors.designation && <p className="field-error">{errors.designation}</p>}
-                    </div>
-                    <div className="auth-field">
-                      <label htmlFor="onboarding-joining-date">Joining date</label>
-                      <input id="onboarding-joining-date" name="joining_date" type="date" value={profile.joining_date} onChange={updateProfile} disabled={isSubmitting} />
-                      {errors.joining_date && <p className="field-error">{errors.joining_date}</p>}
+                      <input id="onboarding-phone" name="phone" type="tel" inputMode="tel" value={profile.phone} onChange={updateProfile} maxLength={20} autoComplete="tel" placeholder="+1 (415) 555-0132" disabled={isSubmitting} />
+                      {errors.phone ? <p className="field-error">{errors.phone}</p> : <p className="field-help">Include area code, 7–15 digits.</p>}
                     </div>
                   </div>
+                  <div className="member-notice"><Icon name="shield" size={18} /><span>Your administrator adds department, designation, and joining date after approving your documents.</span></div>
                   <button type="submit" className="button button-primary auth-submit" disabled={isSubmitting}>
                     {isSubmitting ? <span className="spinner" aria-hidden="true" /> : <Icon name="arrowRight" size={18} />}
                     {isSubmitting ? 'Saving profile…' : 'Continue to documents'}

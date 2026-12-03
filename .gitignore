@@ -13,3 +13,4 @@ cookies.txt
 .DS_Store
 ca.pem
 *.pem
+apk/

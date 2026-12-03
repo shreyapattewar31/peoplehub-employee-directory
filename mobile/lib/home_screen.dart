@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
@@ -142,7 +144,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final employee = _dashboard?['employee'] as Map<String, dynamic>?;
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('PeopleHub'),
@@ -161,6 +163,7 @@ class _HomeScreenState extends State<HomeScreen> {
           bottom: const TabBar(tabs: [
             Tab(icon: Icon(Icons.today), text: 'Today'),
             Tab(icon: Icon(Icons.event_note), text: 'Leave'),
+            Tab(icon: Icon(Icons.chat_bubble_outline), text: 'Chat'),
           ]),
         ),
         floatingActionButton: _dashboard == null
@@ -189,6 +192,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         onRefresh: _reload,
                         child: _LeaveView(leaves: _leaves, onCancel: _cancelLeave),
                       ),
+                      _ChatView(api: widget.api, onSessionExpired: widget.onSignedOut),
                     ],
                   ),
       ),
@@ -585,6 +589,171 @@ class _ApplyLeaveSheetState extends State<_ApplyLeaveSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ChatView extends StatefulWidget {
+  const _ChatView({required this.api, required this.onSessionExpired});
+
+  final ApiClient api;
+  final VoidCallback onSessionExpired;
+
+  @override
+  State<_ChatView> createState() => _ChatViewState();
+}
+
+class _ChatViewState extends State<_ChatView> {
+  List<dynamic> _messages = const [];
+  bool _loading = true;
+  bool _sending = false;
+  String? _error;
+  Timer? _poll;
+  final TextEditingController _text = TextEditingController();
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _poll = Timer.periodic(const Duration(seconds: 5), (_) => _load(silent: true));
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _text.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    try {
+      final messages = await widget.api.messages();
+      if (!mounted) return;
+      setState(() {
+        _messages = messages;
+        _loading = false;
+        if (!silent) _error = null;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) {
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        }
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (error.isSessionExpired) {
+        widget.onSessionExpired();
+        return;
+      }
+      if (!silent) {
+        setState(() {
+          _loading = false;
+          _error = error.message;
+        });
+      }
+    }
+  }
+
+  Future<void> _send() async {
+    final body = _text.text.trim();
+    if (body.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await widget.api.sendMessage(body);
+      _text.clear();
+      await _load();
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (error.isSessionExpired) {
+        widget.onSessionExpired();
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) {
+      return Center(child: Text(_error!, textAlign: TextAlign.center));
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Expanded(
+          child: _messages.isEmpty
+              ? const Center(child: Text('No messages yet. Say hello to your administrator.'))
+              : ListView.builder(
+                  controller: _scroll,
+                  padding: const EdgeInsets.all(12),
+                  itemCount: _messages.length,
+                  itemBuilder: (context, index) {
+                    final message = _messages[index] as Map<String, dynamic>;
+                    final mine = message['mine'] == true;
+                    final createdAt = DateTime.tryParse('${message['createdAt']}')?.toLocal();
+                    return Align(
+                      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
+                        decoration: BoxDecoration(
+                          color: mine ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              mine ? 'You' : (message['senderRole'] == 'admin' ? 'Administrator' : 'Employee'),
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant),
+                            ),
+                            Text('${message['body']}'),
+                            if (createdAt != null)
+                              Text(
+                                DateFormat('dd MMM, hh:mm a').format(createdAt),
+                                style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _text,
+                  maxLength: 2000,
+                  buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                  decoration: const InputDecoration(
+                    hintText: 'Type a message…',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  onSubmitted: (_) => _send(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                onPressed: _sending ? null : _send,
+                icon: _sending
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.send),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

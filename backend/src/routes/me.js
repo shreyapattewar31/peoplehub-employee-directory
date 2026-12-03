@@ -6,6 +6,7 @@ import { EMPLOYEE_COLUMNS, serializeEmployee } from '../utils/employees.js';
 import { getBusinessDate, inclusiveDayCount, isValidDateString } from '../utils/businessDate.js';
 import { toUtcIso, workedSecondsBetween } from '../utils/time.js';
 import { validateId } from '../validation.js';
+import { serializeMessage, validateMessageBody } from '../utils/messages.js';
 
 const LEAVE_TYPES = new Set(['casual', 'sick', 'earned', 'unpaid', 'other']);
 const MAX_GEO_ACCURACY_METRES = 100;
@@ -318,6 +319,33 @@ export function createMeRouter(database = pool, {
     }
     await database.query('DELETE FROM device_tokens WHERE user_id = ? AND token = ?', [req.user.id, token]);
     return res.status(204).end();
+  }));
+
+  router.get('/messages', requireEmployee, asyncHandler(async (req, res) => {
+    const [rows] = await database.query(
+      `SELECT id, sender_role, sender_user_id, body, created_at
+       FROM chat_messages WHERE employee_id = ? ORDER BY id ASC LIMIT 200`,
+      [req.user.employee_id],
+    );
+    res.json({ data: rows.map((row) => serializeMessage(row, req.user.id)) });
+  }));
+
+  router.post('/messages', mutationLimiter, requireEmployee, asyncHandler(async (req, res) => {
+    const { errors, value } = validateMessageBody(req.body);
+    if (Object.keys(errors).length > 0) {
+      return res.status(400).json({ error: 'Validation failed.', errors });
+    }
+
+    const [result] = await database.query(
+      `INSERT INTO chat_messages (employee_id, sender_role, sender_user_id, body)
+       VALUES (?, 'employee', ?, ?)`,
+      [req.user.employee_id, req.user.id, value.body],
+    );
+    const [rows] = await database.query(
+      `SELECT id, sender_role, sender_user_id, body, created_at FROM chat_messages WHERE id = ?`,
+      [result.insertId],
+    );
+    return res.status(201).json({ data: serializeMessage(rows[0], req.user.id) });
   }));
 
   router.get('/leave', requireEmployee, asyncHandler(async (req, res) => {

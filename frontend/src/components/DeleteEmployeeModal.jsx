@@ -48,13 +48,13 @@ export default function DeleteEmployeeModal({ employee, onClose, onDeleted }) {
               <strong>{employee.name}</strong>
               <span className="employee-id-badge">Employee #{employee.id}</span>
             </div>
-            <span>{employee.designation}</span>
+            <span>{employee.designation || '—'}</span>
           </div>
         </div>
         <dl className="delete-details">
           <div>
             <dt>Department</dt>
-            <dd>{employee.department}</dd>
+            <dd>{employee.department || 'Unassigned'}</dd>
           </div>
           <div>
             <dt>Email</dt>

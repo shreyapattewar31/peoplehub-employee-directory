@@ -5,7 +5,7 @@ import { config } from '../config.js';
 import { auditedTransaction, recordAudit } from '../audit.js';
 import { hashPassword, serializeUser } from '../auth.js';
 import { validateRegistration } from '../authValidation.js';
-import { validateEmployee } from '../validation.js';
+import { validateOnboardingProfile } from '../validation.js';
 import { cloudinaryDocuments } from '../services/cloudinary.js';
 
 const ONBOARDING_COOKIE_NAME = 'peoplehub_onboarding';
@@ -102,10 +102,7 @@ async function getDocuments(database, applicationId) {
 }
 
 function validateProfile(input) {
-  return validateEmployee({
-    ...input,
-    salary: input?.salary ?? 0,
-  });
+  return validateOnboardingProfile(input);
 }
 
 function cloudinaryErrorResponse(res, error) {
@@ -385,16 +382,16 @@ export function createOnboardingApplicationsRouter(database = pool, {
             employeeId = employeeRows[0].id;
             await connection.query(
               `UPDATE employees
-               SET name = ?, phone = ?, department = ?, designation = ?, joining_date = ?, onboarding_status = 'pending'
+               SET name = ?, phone = ?, onboarding_status = 'pending'
                WHERE id = ?`,
-              [profile.name, profile.phone, profile.department, profile.designation, profile.joining_date, employeeId],
+              [profile.name, profile.phone, employeeId],
             );
           } else {
             const [employeeResult] = await connection.query(
               `INSERT INTO employees
-                (name, email, phone, department, designation, salary, joining_date, onboarding_status)
-               VALUES (?, ?, ?, ?, ?, 0, ?, 'pending')`,
-              [profile.name, profile.email, profile.phone, profile.department, profile.designation, profile.joining_date],
+                (name, email, phone, salary, onboarding_status)
+               VALUES (?, ?, ?, 0, 'pending')`,
+              [profile.name, profile.email, profile.phone],
             );
             employeeId = employeeResult.insertId;
           }

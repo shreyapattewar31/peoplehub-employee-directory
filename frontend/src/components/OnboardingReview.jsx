@@ -167,9 +167,6 @@ export default function OnboardingReview() {
               <dl className="member-details review-profile">
                 <div><dt>Email</dt><dd>{detail.email}</dd></div>
                 <div><dt>Phone</dt><dd>{detail.profile.phone}</dd></div>
-                <div><dt>Department</dt><dd>{detail.profile.department}</dd></div>
-                <div><dt>Designation</dt><dd>{detail.profile.designation}</dd></div>
-                <div><dt>Joining date</dt><dd>{detail.profile.joining_date}</dd></div>
                 <div><dt>Submitted</dt><dd>{formatDateTime(detail.submittedAt)}</dd></div>
               </dl>
 

@@ -77,8 +77,8 @@ export default function EmployeeTable({ employees, onEdit, onDelete, canManage =
                     <span>{employee.phone}</span>
                   </div>
                 </td>
-                <td><span className="department-badge">{employee.department}</span></td>
-                <td>{employee.designation}</td>
+                <td><span className="department-badge">{employee.department || 'Unassigned'}</span></td>
+                <td>{employee.designation || '—'}</td>
                 <td className="salary-cell">{formatSalary(employee.salary)}</td>
                 <td className="date-cell">
                   <strong>{formatDate(employee.joining_date)}</strong>
@@ -121,11 +121,11 @@ export default function EmployeeTable({ employees, onEdit, onDelete, canManage =
               </div>
               <div>
                 <dt>Department</dt>
-                <dd><span className="department-badge">{employee.department}</span></dd>
+                <dd><span className="department-badge">{employee.department || 'Unassigned'}</span></dd>
               </div>
               <div>
                 <dt>Designation</dt>
-                <dd>{employee.designation}</dd>
+                <dd>{employee.designation || '—'}</dd>
               </div>
               <div>
                 <dt>Salary</dt>

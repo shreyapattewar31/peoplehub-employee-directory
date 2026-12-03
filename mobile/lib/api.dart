@@ -179,6 +179,16 @@ class ApiClient {
     await _send('POST', '/api/me/device-token', body: {'token': token, 'platform': 'android'});
   }
 
+  Future<List<dynamic>> messages() async {
+    final payload = await _send('GET', '/api/me/messages');
+    return (payload as Map<String, dynamic>)['data'] as List<dynamic>;
+  }
+
+  Future<Map<String, dynamic>> sendMessage(String body) async {
+    final payload = await _send('POST', '/api/me/messages', body: {'body': body});
+    return (payload as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+  }
+
   Future<void> removeDeviceToken(String token) async {
     await _send('DELETE', '/api/me/device-token', body: {'token': token});
   }

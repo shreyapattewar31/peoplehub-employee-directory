@@ -3770,6 +3770,14 @@ tbody tr:hover {
   gap: 0 16px;
 }
 
+.onboarding-profile-form .onboarding-field-grid {
+  gap: 4px 16px;
+}
+
+.onboarding-field-grid .auth-field-full {
+  grid-column: 1 / -1;
+}
+
 .onboarding-profile-form .auth-field input,
 .onboarding-documents + .auth-form input,
 .portal-form input,

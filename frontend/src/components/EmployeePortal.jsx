@@ -5,10 +5,13 @@ import {
   createLeaveRequest,
   getMyEmployeePortal,
   listMyLeave,
+  listMyMessages,
   punchAttendance,
+  sendMyMessage,
 } from '../api.js';
 import { formatDate, formatDateTime, formatDuration, getInitials } from '../utils/format.js';
 import Icon from './Icon.jsx';
+import ChatPanel from './ChatPanel.jsx';
 
 function getLocation() {
   return new Promise((resolve, reject) => {
@@ -131,6 +134,9 @@ export default function EmployeePortal({ user, onLogout }) {
     }
   };
 
+  const loadChat = useCallback(() => listMyMessages(), []);
+  const sendChat = useCallback((body) => sendMyMessage(body), []);
+
   if (isLoading && !portal) {
     return <div className="auth-loading" role="status"><span className="spinner" aria-hidden="true" /><span>Loading your employee portal…</span></div>;
   }
@@ -169,8 +175,8 @@ export default function EmployeePortal({ user, onLogout }) {
           <div><p className="eyebrow">Your profile</p><h2 id="member-profile-title">{employee.name}</h2></div>
           <dl className="member-details portal-details">
             <div><dt>Email</dt><dd>{employee.email}</dd></div>
-            <div><dt>Department</dt><dd>{employee.department}</dd></div>
-            <div><dt>Designation</dt><dd>{employee.designation}</dd></div>
+            <div><dt>Department</dt><dd>{employee.department || 'Unassigned'}</dd></div>
+            <div><dt>Designation</dt><dd>{employee.designation || '—'}</dd></div>
             <div><dt>Joining date</dt><dd>{formatDate(employee.joining_date)}</dd></div>
           </dl>
         </section>
@@ -218,6 +224,15 @@ export default function EmployeePortal({ user, onLogout }) {
           ) : (
             <div className="table-scroll"><table className="portal-table"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Decision</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{leaves.map((leave) => <tr key={leave.id}><td>{LEAVE_LABELS[leave.leaveType] || leave.leaveType}</td><td>{formatDate(leave.startDate)} – {formatDate(leave.endDate)}</td><td>{leave.dayCount}</td><td><span className={`status-badge status-${leave.status}`}>{leave.status}</span></td><td>{leave.decisionComment || '—'}</td><td>{leave.status === 'pending' && <button type="button" className="button button-secondary button-small" onClick={() => cancelLeave(leave.id)}>Cancel</button>}</td></tr>)}</tbody></table></div>
           )}
+        </section>
+
+        <section className="member-card portal-list-card">
+          <ChatPanel
+            title="Chat with your administrator"
+            emptyHint="No messages yet. Send a message to your administrator."
+            loadMessages={loadChat}
+            sendMessage={sendChat}
+          />
         </section>
       </main>
     </div>

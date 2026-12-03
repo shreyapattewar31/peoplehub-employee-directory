@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { ApiError, createEmployee, deleteEmployeePhoto, updateEmployee, uploadEmployeePhoto } from '../api.js';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError, createEmployee, deleteEmployeePhoto, listEmployeeMessages, sendEmployeeMessage, updateEmployee, uploadEmployeePhoto } from '../api.js';
 import { clearDraft, readDraft, writeDraft } from '../utils/drafts.js';
 import { getInitials } from '../utils/format.js';
 import { employeePhotoUrl } from '../utils/url.js';
@@ -7,6 +7,7 @@ import { validateEmployee } from '../utils/validation.js';
 import TurnstileField from './TurnstileField.jsx';
 import Icon from './Icon.jsx';
 import Modal from './Modal.jsx';
+import ChatPanel from './ChatPanel.jsx';
 
 const EMPTY_EMPLOYEE = {
   name: '',
@@ -167,6 +168,10 @@ export default function EmployeeForm({ employee, departments, onClose, onSaved, 
       setIsPhotoSaving(false);
     }
   };
+
+  const employeeId = employee?.id;
+  const loadChat = useCallback(() => listEmployeeMessages(employeeId), [employeeId]);
+  const sendChat = useCallback((body) => sendEmployeeMessage(employeeId, body), [employeeId]);
 
   return (
     <Modal
@@ -400,6 +405,16 @@ export default function EmployeeForm({ employee, departments, onClose, onSaved, 
           </button>
         </footer>
       </form>
+      {employee && (
+        <div style={{ padding: '0 24px 24px' }}>
+          <ChatPanel
+            title={`Chat with ${employee.name}`}
+            emptyHint="No messages yet. Start the conversation."
+            loadMessages={loadChat}
+            sendMessage={sendChat}
+          />
+        </div>
+      )}
     </Modal>
   );
 }

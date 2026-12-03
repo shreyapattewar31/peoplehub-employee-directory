@@ -12,6 +12,23 @@ const LEAVE_LABELS = {
   other: 'Other',
 };
 
+function GeoTag({ punch, label }) {
+  if (!punch || punch.latitude === null || punch.longitude === null) {
+    return <span>{label}: no GPS</span>;
+  }
+  return (
+    <a
+      href={`https://www.google.com/maps?q=${punch.latitude},${punch.longitude}`}
+      target="_blank"
+      rel="noreferrer"
+      style={{ display: 'block' }}
+      title={`Open ${label.toLowerCase()} location in Google Maps`}
+    >
+      {label}: {punch.latitude.toFixed(5)}, {punch.longitude.toFixed(5)}
+    </a>
+  );
+}
+
 export default function AdminWorkforce({ initialTab = 'attendance' }) {
   const [tab, setTab] = useState(initialTab);
   const [date, setDate] = useState(() => new Date().toLocaleDateString('en-CA'));
@@ -93,7 +110,7 @@ export default function AdminWorkforce({ initialTab = 'attendance' }) {
           attendance.length === 0 ? (
             <div className="empty-state"><Icon name="clock" size={30} /><h3>No attendance recorded</h3><p>Employee punches for this business date will appear here.</p></div>
           ) : (
-            <div className="table-scroll"><table className="portal-table"><thead><tr><th>Employee</th><th>Punch in</th><th>Punch out</th><th>Working hours</th><th>Status</th><th>Location</th></tr></thead><tbody>{attendance.map((record) => <tr key={`${record.employeeId}:${record.workDate}`}><td><strong>{record.employeeName}</strong><small>{record.employeeEmail}</small></td><td>{record.punchIn ? formatDateTime(record.punchIn.occurredAt) : '—'}</td><td>{record.punchOut ? formatDateTime(record.punchOut.occurredAt) : '—'}</td><td><strong>{record.punchOut ? formatDuration(record.workedSeconds) : record.punchIn ? 'In progress' : '—'}</strong></td><td><span className={`status-badge status-${record.status === 'complete' ? 'approved' : 'pending'}`}>{record.status === 'complete' ? 'Complete' : record.status === 'in_progress' ? 'In progress' : 'Incomplete'}</span></td><td>{record.punchIn ? `${record.punchIn.latitude?.toFixed(5)}, ${record.punchIn.longitude?.toFixed(5)}` : '—'}<small>{record.punchIn ? `${record.punchIn.accuracyM?.toFixed(1)} m accuracy` : 'No location'}</small></td></tr>)}</tbody></table></div>
+            <div className="table-scroll"><table className="portal-table"><thead><tr><th>Employee</th><th>Punch in</th><th>Punch out</th><th>Working hours</th><th>Status</th><th>Location</th></tr></thead><tbody>{attendance.map((record) => <tr key={`${record.employeeId}:${record.workDate}`}><td><strong>{record.employeeName}</strong><small>{record.employeeEmail}</small></td><td>{record.punchIn ? formatDateTime(record.punchIn.occurredAt) : '—'}</td><td>{record.punchOut ? formatDateTime(record.punchOut.occurredAt) : '—'}</td><td><strong>{record.punchOut ? formatDuration(record.workedSeconds) : record.punchIn ? 'In progress' : '—'}</strong></td><td><span className={`status-badge status-${record.status === 'complete' ? 'approved' : 'pending'}`}>{record.status === 'complete' ? 'Complete' : record.status === 'in_progress' ? 'In progress' : 'Incomplete'}</span></td><td><GeoTag punch={record.punchIn} label="In" /><GeoTag punch={record.punchOut} label="Out" /><small>{record.punchIn ? `${record.punchIn.accuracyM?.toFixed(1)} m accuracy` : 'No location'}</small></td></tr>)}</tbody></table></div>
           )
         ) : leaves.length === 0 ? (
           <div className="empty-state"><Icon name="calendar" size={30} /><h3>No leave requests found</h3><p>Try another status filter.</p></div>

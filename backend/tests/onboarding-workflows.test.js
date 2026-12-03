@@ -14,10 +14,6 @@ const profile = {
   name: 'Jordan Lee',
   email: 'jordan@example.com',
   phone: '+1 (415) 555-0132',
-  department: 'Engineering',
-  designation: 'Engineer',
-  salary: 0,
-  joining_date: '2026-11-01',
 };
 const draft = {
   id: applicationId,
@@ -140,6 +136,41 @@ test('direct onboarding creates a cookie-protected draft without a public identi
   });
 });
 
+test('direct onboarding rejects an incomplete identity profile before any database write', async () => {
+  const database = createMockDatabase([]);
+
+  await withServer(database, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/onboarding/applications`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profile: { name: 'J', email: 'not-an-email', phone: '12' } }),
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 400);
+    assert.ok(body.errors.name);
+    assert.ok(body.errors.email);
+    assert.ok(body.errors.phone);
+    assert.equal(database.calls.length, 0);
+  });
+});
+
+test('direct onboarding accepts an identity-only profile without employment details', async () => {
+  const database = createMockDatabase([[[admin]], [{}]]);
+
+  await withServer(database, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/onboarding/applications`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profile: { name: 'Jordan Lee', email: 'jordan@example.com', phone: '+1 (415) 555-0132' } }),
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 201);
+    assert.deepEqual(body.data.profile, { name: 'Jordan Lee', email: 'jordan@example.com', phone: '+1 (415) 555-0132' });
+  });
+});
+
 test('direct onboarding cannot load a draft without its HttpOnly cookie', async () => {
   const database = createMockDatabase([]);
 
@@ -208,6 +239,8 @@ test('submitted onboarding creates a pending employee record without an account 
     assert.equal(sessionCookie(response), 'peoplehub_onboarding=');
     const employeeInsert = database.calls.find((call) => /INSERT INTO employees/.test(call.sql));
     assert.match(employeeInsert.sql, /'pending'/);
+    assert.doesNotMatch(employeeInsert.sql, /department|designation|joining_date/);
+    assert.deepEqual(employeeInsert.params, [profile.name, profile.email, profile.phone]);
     assert.equal(database.calls.some((call) => /INSERT INTO users|INSERT INTO sessions/.test(call.sql)), false);
     assert.equal(database.calls.at(-1).params[3], 'onboarding.submitted');
   });

@@ -357,6 +357,19 @@ export const openapiSpec = {
         responses: withErrors({ 204: { description: 'Device token removed.' } }, 400, 401, 429),
       }),
     },
+    '/api/me/messages': {
+      get: operation('Read my chat with administrators', 'My Workspace', {
+        description: 'Requires a session linked to an employee. Returns the text-only message thread between this employee and administrators, oldest first.',
+        security: sessionSecurity,
+        responses: withErrors(jsonResponse('Chat thread.', { type: 'object', required: ['data'], properties: { data: { type: 'array', items: { type: 'object', required: ['id', 'senderRole', 'body', 'createdAt', 'mine'], properties: { id: { type: 'integer' }, senderRole: { type: 'string', enum: ['employee', 'admin'] }, body: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' }, mine: { type: 'boolean' } } } } } }), 401, 403, 404),
+      }),
+      post: operation('Send a chat message to administrators', 'My Workspace', {
+        description: 'Text-only message (1-2000 characters) appended to the employee-administrator thread. Rate limit: 120 mutations per 15 minutes.',
+        security: sessionSecurity,
+        requestBody: jsonBody({ type: 'object', required: ['body'], properties: { body: { type: 'string', minLength: 1, maxLength: 2000 } } }),
+        responses: withErrors(createdJsonResponse('Message sent.', { type: 'object', required: ['data'], properties: { data: { type: 'object', required: ['id', 'senderRole', 'body', 'createdAt', 'mine'], properties: { id: { type: 'integer' }, senderRole: { type: 'string', enum: ['employee', 'admin'] }, body: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' }, mine: { type: 'boolean' } } } } }), 400, 401, 403, 404, 429),
+      }),
+    },
     '/api/me/leave': {
       get: operation('Get my leave requests', 'My Workspace', {
         security: sessionSecurity,
@@ -649,6 +662,20 @@ export const openapiSpec = {
         responses: withErrors(jsonResponse('Updated leave request.', dataSchema('LeaveRequest')), 400, 401, 403, 404, 409, 429),
       }),
     },
+    '/api/admin/workforce/employees/{employeeId}/messages': {
+      parameters: [{ name: 'employeeId', in: 'path', required: true, schema: { type: 'integer', minimum: 1 } }],
+      get: operation('Read an employee chat thread', 'Workforce Administration', {
+        description: 'Administrator-only. Returns the text-only thread between the given employee and administrators, oldest first.',
+        security: sessionSecurity,
+        responses: withErrors(jsonResponse('Chat thread.', { type: 'object', required: ['data'], properties: { data: { type: 'array', items: { type: 'object', required: ['id', 'senderRole', 'body', 'createdAt', 'mine'], properties: { id: { type: 'integer' }, senderRole: { type: 'string', enum: ['employee', 'admin'] }, body: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' }, mine: { type: 'boolean' } } } } } }), 400, 401, 403, 404),
+      }),
+      post: operation('Send a chat message to an employee', 'Workforce Administration', {
+        description: 'Administrator-only. Text-only message (1-2000 characters) appended to the employee thread. Rate limit: 120 mutations per 15 minutes.',
+        security: sessionSecurity,
+        requestBody: jsonBody({ type: 'object', required: ['body'], properties: { body: { type: 'string', minLength: 1, maxLength: 2000 } } }),
+        responses: withErrors(createdJsonResponse('Message sent.', { type: 'object', required: ['data'], properties: { data: { type: 'object', required: ['id', 'senderRole', 'body', 'createdAt', 'mine'], properties: { id: { type: 'integer' }, senderRole: { type: 'string', enum: ['employee', 'admin'] }, body: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' }, mine: { type: 'boolean' } } } } }), 400, 401, 403, 404, 429),
+      }),
+    },
   },
   components: {
     securitySchemes: {
@@ -738,10 +765,13 @@ export const openapiSpec = {
       },
       Employee: {
         type: 'object',
-        required: ['id', 'name', 'email', 'phone', 'department', 'designation', 'salary', 'joining_date'],
+        required: ['id', 'name', 'email', 'phone', 'salary'],
         properties: {
           id: { type: 'integer' },
           ...employeeProperties,
+          department: { ...employeeProperties.department, nullable: true, description: 'Null until an administrator completes the employment details.' },
+          designation: { ...employeeProperties.designation, nullable: true, description: 'Null until an administrator completes the employment details.' },
+          joining_date: { ...employeeProperties.joining_date, nullable: true, description: 'Null until an administrator completes the employment details.' },
           photo_public_id: { type: 'string', nullable: true },
           photo_url: { type: 'string', nullable: true, description: 'API-relative photo URL.' },
           onboarding_status: { type: 'string', enum: ['pending', 'approved', 'rejected'] },
@@ -769,11 +799,22 @@ export const openapiSpec = {
       },
       OnboardingProfileInput: {
         type: 'object',
-        required: ['name', 'email', 'phone', 'department', 'designation', 'joining_date'],
-        properties: { ...employeeProperties, salary: { ...employeeProperties.salary, default: 0 } },
+        description: 'Identity details collected during onboarding. Employment details (department, designation, salary, joining date) are completed by an administrator after approval.',
+        required: ['name', 'email', 'phone'],
+        properties: {
+          name: employeeProperties.name,
+          email: employeeProperties.email,
+          phone: employeeProperties.phone,
+        },
       },
       OnboardingProfilePatch: {
-        type: 'object', description: 'Any subset of onboarding profile fields; merged with the stored profile.', properties: employeeProperties,
+        type: 'object',
+        description: 'Any subset of onboarding identity fields; merged with the stored profile.',
+        properties: {
+          name: employeeProperties.name,
+          email: employeeProperties.email,
+          phone: employeeProperties.phone,
+        },
       },
       RegistrationInput: {
         type: 'object',

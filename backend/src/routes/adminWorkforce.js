@@ -6,6 +6,7 @@ import { isFcmConfigured, notifyUser } from '../fcm.js';
 import { getBusinessDate, inclusiveDayCount, isValidDateString } from '../utils/businessDate.js';
 import { toUtcIso, workedSecondsBetween } from '../utils/time.js';
 import { validateId } from '../validation.js';
+import { serializeMessage, validateMessageBody } from '../utils/messages.js';
 
 const LEAVE_STATUSES = new Set(['pending', 'approved', 'rejected', 'cancelled']);
 
@@ -263,6 +264,56 @@ export function createAdminWorkforceRouter(database = pool, {
     }
 
     res.json({ data: serializeLeave(leave) });
+  }));
+
+  router.get('/employees/:employeeId/messages', asyncHandler(async (req, res) => {
+    const employeeId = validateId(req.params.employeeId);
+    if (!employeeId) {
+      return res.status(400).json({ error: 'Employee ID must be a positive integer.' });
+    }
+    const [employeeRows] = await database.query(
+      'SELECT id FROM employees WHERE id = ? AND deleted_at IS NULL',
+      [employeeId],
+    );
+    if (!employeeRows[0]) {
+      return res.status(404).json({ error: 'Employee not found.' });
+    }
+
+    const [rows] = await database.query(
+      `SELECT id, sender_role, sender_user_id, body, created_at
+       FROM chat_messages WHERE employee_id = ? ORDER BY id ASC LIMIT 200`,
+      [employeeId],
+    );
+    res.json({ data: rows.map((row) => serializeMessage(row, req.user.id)) });
+  }));
+
+  router.post('/employees/:employeeId/messages', mutationLimiter, asyncHandler(async (req, res) => {
+    const employeeId = validateId(req.params.employeeId);
+    if (!employeeId) {
+      return res.status(400).json({ error: 'Employee ID must be a positive integer.' });
+    }
+    const { errors, value } = validateMessageBody(req.body);
+    if (Object.keys(errors).length > 0) {
+      return res.status(400).json({ error: 'Validation failed.', errors });
+    }
+    const [employeeRows] = await database.query(
+      'SELECT id FROM employees WHERE id = ? AND deleted_at IS NULL',
+      [employeeId],
+    );
+    if (!employeeRows[0]) {
+      return res.status(404).json({ error: 'Employee not found.' });
+    }
+
+    const [result] = await database.query(
+      `INSERT INTO chat_messages (employee_id, sender_role, sender_user_id, body)
+       VALUES (?, 'admin', ?, ?)`,
+      [employeeId, req.user.id, value.body],
+    );
+    const [rows] = await database.query(
+      `SELECT id, sender_role, sender_user_id, body, created_at FROM chat_messages WHERE id = ?`,
+      [result.insertId],
+    );
+    return res.status(201).json({ data: serializeMessage(rows[0], req.user.id) });
   }));
 
   return router;

@@ -259,6 +259,28 @@ export function decideLeaveRequest(id, decision) {
   });
 }
 
+export function listMyMessages(options) {
+  return request('/me/messages', options);
+}
+
+export function sendMyMessage(body) {
+  return request('/me/messages', {
+    method: 'POST',
+    body: JSON.stringify({ body }),
+  });
+}
+
+export function listEmployeeMessages(employeeId, options) {
+  return request(`/admin/workforce/employees/${encodeURIComponent(employeeId)}/messages`, options);
+}
+
+export function sendEmployeeMessage(employeeId, body) {
+  return request(`/admin/workforce/employees/${encodeURIComponent(employeeId)}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ body }),
+  });
+}
+
 export function saveOnboardingFormLink(url, turnstile = {}) {
   return request('/onboarding/form-link', {
     method: 'POST',

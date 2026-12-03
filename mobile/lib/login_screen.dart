@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
@@ -40,6 +41,11 @@ class _LoginScreenState extends State<LoginScreen> {
           }
         },
       ));
+    (_controller.platform as AndroidWebViewController).setOnShowFileSelector((params) async {
+      const channel = MethodChannel('peoplehub/file_picker');
+      final uri = await channel.invokeMethod<String>('pickFile');
+      return uri == null ? <String>[] : <String>[uri];
+    });
     _start();
   }
 

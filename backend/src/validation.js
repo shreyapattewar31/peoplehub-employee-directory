@@ -109,6 +109,50 @@ export function validateEmployee(input, { partial = false } = {}) {
   return { errors, value };
 }
 
+export function validateOnboardingProfile(input) {
+  const errors = {};
+  const value = {};
+
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return { errors: { form: 'Profile details must be provided as an object.' }, value };
+  }
+
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+  const phone = typeof input.phone === 'string' ? input.phone.trim() : '';
+
+  if (name.length < 2) {
+    errors.name = 'Name must be at least 2 characters.';
+  } else if (name.length > FIELD_LIMITS.name) {
+    errors.name = `Name must be ${FIELD_LIMITS.name} characters or fewer.`;
+  } else {
+    value.name = name;
+  }
+
+  if (!email) {
+    errors.email = 'Email is required.';
+  } else if (email.length > FIELD_LIMITS.email) {
+    errors.email = `Email must be ${FIELD_LIMITS.email} characters or fewer.`;
+  } else if (!EMAIL_PATTERN.test(email)) {
+    errors.email = 'Enter a valid email address.';
+  } else {
+    value.email = email;
+  }
+
+  const digitCount = phone.replace(/\D/g, '').length;
+  if (!phone) {
+    errors.phone = 'Phone is required.';
+  } else if (!PHONE_PATTERN.test(phone) || digitCount < 7 || digitCount > 15) {
+    errors.phone = 'Enter a valid phone number with 7 to 15 digits.';
+  } else if (phone.length > FIELD_LIMITS.phone) {
+    errors.phone = `Phone must be ${FIELD_LIMITS.phone} characters or fewer.`;
+  } else {
+    value.phone = phone;
+  }
+
+  return { errors, value };
+}
+
 export function validateId(id) {
   const text = String(id);
   const value = Number(text);
