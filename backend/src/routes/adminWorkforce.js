@@ -267,6 +267,32 @@ export function createAdminWorkforceRouter(database = pool, {
     res.json({ data: serializeLeave(leave) });
   }));
 
+  router.get('/messages/threads', requirePermission('chat:read'), asyncHandler(async (req, res) => {
+    const [rows] = await database.query(
+      `SELECT e.id AS employee_id, e.name AS employee_name, e.email AS employee_email,
+              lm.body AS last_body, lm.created_at AS last_created_at, lm.sender_role AS last_sender_role,
+              (SELECT COUNT(*) FROM chat_messages um
+                WHERE um.employee_id = e.id AND um.sender_role = 'employee' AND um.read_at IS NULL) AS unread_count
+       FROM employees e
+       INNER JOIN chat_messages lm ON lm.id = (SELECT MAX(id) FROM chat_messages WHERE employee_id = e.id)
+       WHERE e.deleted_at IS NULL
+       ORDER BY lm.created_at DESC, e.name ASC
+       LIMIT 200`,
+    );
+
+    const data = rows.map((row) => ({
+      employeeId: row.employee_id,
+      employeeName: row.employee_name,
+      employeeEmail: row.employee_email,
+      lastMessage: row.last_body,
+      lastMessageAt: toUtcIso(row.last_created_at),
+      lastSenderRole: row.last_sender_role,
+      unreadCount: Number(row.unread_count),
+    }));
+
+    res.json({ data, unreadTotal: data.reduce((sum, thread) => sum + thread.unreadCount, 0) });
+  }));
+
   router.get('/employees/:employeeId/messages', requirePermission('chat:read'), asyncHandler(async (req, res) => {
     const employeeId = validateId(req.params.employeeId);
     if (!employeeId) {
@@ -285,6 +311,14 @@ export function createAdminWorkforceRouter(database = pool, {
        FROM chat_messages WHERE employee_id = ? ORDER BY id ASC LIMIT 200`,
       [employeeId],
     );
+
+    // Opening a thread marks the employee's messages as read for the inbox unread count.
+    await database.query(
+      `UPDATE chat_messages SET read_at = UTC_TIMESTAMP(6)
+       WHERE employee_id = ? AND sender_role = 'employee' AND read_at IS NULL`,
+      [employeeId],
+    );
+
     res.json({ data: rows.map((row) => serializeMessage(row, req.user.id)) });
   }));
 

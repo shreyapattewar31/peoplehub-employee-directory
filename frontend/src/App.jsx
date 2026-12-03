@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getAdminSettings, getDepartments, listEmployees } from './api.js';
+import { getAdminSettings, getDepartments, listEmployees, listMessageThreads } from './api.js';
 import { useAuth } from './AuthContext.jsx';
 import ActivityLog from './components/ActivityLog.jsx';
 import AuthPage from './components/AuthPage.jsx';
@@ -16,6 +16,7 @@ import AdminWorkforce from './components/AdminWorkforce.jsx';
 import Pagination from './components/Pagination.jsx';
 import SettingsPanel from './components/SettingsPanel.jsx';
 import TeamAccess from './components/TeamAccess.jsx';
+import MessagesInbox from './components/MessagesInbox.jsx';
 import ToastStack from './components/ToastStack.jsx';
 import { useDebouncedValue } from './hooks/useDebouncedValue.js';
 import { getInitials } from './utils/format.js';
@@ -94,6 +95,7 @@ function EmployeeDirectory({ user, onLogout }) {
   const canExport = can(user, 'system:export');
   const canManageUsers = can(user, 'users:manage');
   const canWriteChat = can(user, 'chat:write');
+  const canReadChat = can(user, 'chat:read');
   const [activeView, setActiveView] = useState('employees');
   const [employees, setEmployees] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -117,6 +119,8 @@ function EmployeeDirectory({ user, onLogout }) {
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
+  const [chatThreads, setChatThreads] = useState([]);
+  const [chatUnread, setChatUnread] = useState(0);
   const debouncedSearch = useDebouncedValue(searchInput);
 
   const addToast = useCallback((type, message) => {
@@ -126,6 +130,24 @@ function EmployeeDirectory({ user, onLogout }) {
   const dismissToast = useCallback((id) => {
     setToasts((current) => current.filter((toast) => toast.id !== id));
   }, []);
+
+  const refreshChatThreads = useCallback(async () => {
+    if (!canReadChat) return;
+    try {
+      const response = await listMessageThreads();
+      setChatThreads(response.data);
+      setChatUnread(response.unreadTotal || 0);
+    } catch {
+      // Transient polling failures keep the last known threads.
+    }
+  }, [canReadChat]);
+
+  useEffect(() => {
+    if (!canReadChat) return undefined;
+    refreshChatThreads();
+    const timer = window.setInterval(refreshChatThreads, 15000);
+    return () => window.clearInterval(timer);
+  }, [canReadChat, refreshChatThreads]);
 
   useEffect(() => {
     getAdminSettings().then((response) => {
@@ -355,6 +377,20 @@ function EmployeeDirectory({ user, onLogout }) {
                 </span>
               </button>
             )}
+            {canReadChat && (
+              <button
+                type="button"
+                className={`nav-item ${activeView === 'messages' ? 'nav-item-active' : ''}`}
+                onClick={() => changeView('messages')}
+                aria-current={activeView === 'messages' ? 'page' : undefined}
+              >
+                <span className="nav-item-label">
+                  <Icon name="chat" size={19} />
+                  Messages
+                </span>
+                {chatUnread > 0 && <span className="nav-count nav-count-alert">{chatUnread}</span>}
+              </button>
+            )}
             {canManageUsers && (
               <button
                 type="button"
@@ -422,6 +458,7 @@ function EmployeeDirectory({ user, onLogout }) {
                 attendance: 'Attendance',
                 leave: 'Leave Requests',
                 team: 'Team Access',
+                messages: 'Messages',
                 employees: 'Employee Directory',
               }[activeView]}</strong>
             </div>
@@ -458,7 +495,7 @@ function EmployeeDirectory({ user, onLogout }) {
         </header>
 
         <main className="main-content">
-          {activeView === 'settings' || activeView === 'team' ? null : activeView === 'activity' ? (
+          {activeView === 'settings' || activeView === 'team' || activeView === 'messages' ? null : activeView === 'activity' ? (
             <section className="page-header">
               <div className="page-heading">
                 <p className="eyebrow">Administration</p>
@@ -710,6 +747,9 @@ function EmployeeDirectory({ user, onLogout }) {
           {activeView === 'onboarding' && canReadOnboarding && <OnboardingReview canReview={canReviewOnboarding} />}
           {(activeView === 'attendance' || activeView === 'leave') && canReadWorkforce && <AdminWorkforce initialTab={activeView} canApprove={canApproveWorkforce} />}
           {activeView === 'team' && canManageUsers && <TeamAccess currentUserId={user.id} onNotify={addToast} />}
+          {activeView === 'messages' && canReadChat && (
+            <MessagesInbox threads={chatThreads} canWrite={canWriteChat} onRefreshThreads={refreshChatThreads} />
+          )}
           {activeView === 'settings' && canReadSettings && <SettingsPanel onNotify={addToast} canWrite={canWriteSettings} canExport={canExport} />}
 
           <p className="app-footnote">PeopleHub <span>·</span> Employee Directory</p>

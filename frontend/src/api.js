@@ -292,6 +292,10 @@ export function sendMyMessage(body) {
   });
 }
 
+export function listMessageThreads(options) {
+  return request('/admin/workforce/messages/threads', options);
+}
+
 export function listEmployeeMessages(employeeId, options) {
   return request(`/admin/workforce/employees/${encodeURIComponent(employeeId)}/messages`, options);
 }

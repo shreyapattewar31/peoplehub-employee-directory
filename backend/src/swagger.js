@@ -678,6 +678,14 @@ export const openapiSpec = {
       }),
     },
 
+    '/api/admin/workforce/messages/threads': {
+      get: operation('List employee conversation threads', 'Workforce Administration', {
+        description: 'Requires the chat:read permission. Returns every employee conversation with its latest message and unread count, newest first, plus an unreadTotal across all threads. Opening a thread marks the employee messages as read.',
+        security: sessionSecurity,
+        responses: withErrors(jsonResponse('Conversation threads.', { type: 'object', required: ['data', 'unreadTotal'], properties: { data: { type: 'array', items: { type: 'object', required: ['employeeId', 'employeeName', 'lastMessage', 'lastMessageAt', 'lastSenderRole', 'unreadCount'], properties: { employeeId: { type: 'integer' }, employeeName: { type: 'string' }, employeeEmail: { type: 'string' }, lastMessage: { type: 'string' }, lastMessageAt: { type: 'string', format: 'date-time' }, lastSenderRole: { type: 'string', enum: ['employee', 'admin'] }, unreadCount: { type: 'integer' } } } }, unreadTotal: { type: 'integer' } } }), 401, 403),
+      }),
+    },
+
     '/api/admin/users/roles': {
       get: operation('Get the role and permission catalog', 'Team Access', {
         description: 'Requires the users:manage permission. Returns every staff role with its granted permissions and the full permission catalog.',

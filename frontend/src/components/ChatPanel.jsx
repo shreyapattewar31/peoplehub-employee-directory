@@ -3,7 +3,7 @@ import { formatDateTime } from '../utils/format.js';
 import { roleLabel } from '../roles.js';
 import Icon from './Icon.jsx';
 
-export default function ChatPanel({ title, emptyHint, loadMessages, sendMessage, canSend = true }) {
+export default function ChatPanel({ title, emptyHint, loadMessages, sendMessage, canSend = true, onRead, maxHeight = 260 }) {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -14,10 +14,11 @@ export default function ChatPanel({ title, emptyHint, loadMessages, sendMessage,
     try {
       const response = await loadMessages();
       setMessages(response.data);
+      onRead?.();
     } catch {
       // Polling failures are transient; keep the last known thread.
     }
-  }, [loadMessages]);
+  }, [loadMessages, onRead]);
 
   useEffect(() => {
     refresh();
@@ -52,7 +53,7 @@ export default function ChatPanel({ title, emptyHint, loadMessages, sendMessage,
         <div><p className="eyebrow">Messages</p><h2>{title}</h2></div>
         <span className="record-count">{messages.length}</span>
       </div>
-      <div ref={threadRef} className="chat-thread" style={{ maxHeight: 260, overflowY: 'auto', display: 'grid', gap: 10, padding: '8px 0' }}>
+      <div ref={threadRef} className="chat-thread" style={{ maxHeight, overflowY: 'auto', display: 'grid', gap: 10, padding: '8px 0' }}>
         {messages.length === 0 ? (
           <p className="portal-timezone">{emptyHint}</p>
         ) : messages.map((message) => (

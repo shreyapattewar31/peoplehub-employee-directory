@@ -99,7 +99,7 @@ test('employee message rejects an empty body before touching the database', asyn
 });
 
 test('administrator reads a specific employee thread', async () => {
-  const database = createMockDatabase([[[{ id: 7 }]], [thread]]);
+  const database = createMockDatabase([[[{ id: 7 }]], [thread], [{ affectedRows: 1 }]]);
   await withServer(database, async (base) => {
     const response = await fetch(`${base}/api/admin/workforce/employees/7/messages`);
     assert.equal(response.status, 200);
@@ -107,6 +107,8 @@ test('administrator reads a specific employee thread', async () => {
     const body = await response.json();
     assert.equal(body.data[0].mine, true);
     assert.equal(body.data[1].mine, false);
+    assert.match(database.calls[2].sql, /UPDATE chat_messages SET read_at/);
+    assert.deepEqual(database.calls[2].params, [7]);
   }, { user: adminUser, admin: true });
 });
 
@@ -134,4 +136,45 @@ test('administrator chat returns 404 for an unknown employee', async () => {
     const response = await fetch(`${base}/api/admin/workforce/employees/999/messages`);
     assert.equal(response.status, 404);
   }, { user: adminUser, admin: true });
+});
+
+test('administrator inbox lists threads with unread counts and total', async () => {
+  const rows = [
+    { employee_id: 7, employee_name: 'Jordan Lee', employee_email: 'jordan@example.com', last_body: 'Thank you!', last_created_at: new Date('2026-12-01T09:05:00Z'), last_sender_role: 'employee', unread_count: 2 },
+    { employee_id: 8, employee_name: 'Sam Ray', employee_email: 'sam@example.com', last_body: 'Noted.', last_created_at: new Date('2026-12-01T08:00:00Z'), last_sender_role: 'admin', unread_count: 0 },
+  ];
+  const database = createMockDatabase([[rows]]);
+  await withServer(database, async (base) => {
+    const response = await fetch(`${base}/api/admin/workforce/messages/threads`);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.data.length, 2);
+    assert.equal(body.data[0].employeeId, 7);
+    assert.equal(body.data[0].unreadCount, 2);
+    assert.equal(body.data[0].lastSenderRole, 'employee');
+    assert.equal(body.data[1].unreadCount, 0);
+    assert.equal(body.unreadTotal, 2);
+    assert.match(database.calls[0].sql, /unread_count/);
+    assert.match(database.calls[0].sql, /read_at IS NULL/);
+  }, { user: adminUser, admin: true });
+});
+
+test('inbox threads reject a role without chat:read before querying', async () => {
+  const database = createMockDatabase();
+  await withServer(database, async (base) => {
+    const response = await fetch(`${base}/api/admin/workforce/messages/threads`);
+    assert.equal(response.status, 403);
+    assert.equal(database.calls.length, 0);
+  }, { user: { id: 9, employee_id: 9, name: 'Pat', role: 'user' }, admin: true });
+});
+
+test('assistant with chat:read can list threads but the query is read-only', async () => {
+  const database = createMockDatabase([[[]]]);
+  await withServer(database, async (base) => {
+    const response = await fetch(`${base}/api/admin/workforce/messages/threads`);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.data, []);
+    assert.equal(body.unreadTotal, 0);
+  }, { user: { id: 5, employee_id: null, name: 'Ava Assistant', role: 'assistant' }, admin: true });
 });
