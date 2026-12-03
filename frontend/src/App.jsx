@@ -15,10 +15,12 @@ import OnboardingReview from './components/OnboardingReview.jsx';
 import AdminWorkforce from './components/AdminWorkforce.jsx';
 import Pagination from './components/Pagination.jsx';
 import SettingsPanel from './components/SettingsPanel.jsx';
+import TeamAccess from './components/TeamAccess.jsx';
 import ToastStack from './components/ToastStack.jsx';
 import { useDebouncedValue } from './hooks/useDebouncedValue.js';
 import { getInitials } from './utils/format.js';
 import { saveDisplayPreferences } from './utils/preferences.js';
+import { can, isStaffRole, roleLabel } from './roles.js';
 
 const PAGE_SIZE = 10;
 
@@ -64,7 +66,7 @@ export default function App() {
   }
 
   if (pathname === '/admin') {
-    return user?.role === 'admin'
+    return isStaffRole(user?.role)
       ? <EmployeeDirectory user={user} onLogout={signOut} />
       : <AuthPage portal="admin" />;
   }
@@ -73,7 +75,7 @@ export default function App() {
     return isEmployeeEntry ? <AuthPage portal="employee" /> : <AuthPage portal="admin" />;
   }
 
-  if (user.role !== 'admin') {
+  if (!isStaffRole(user.role)) {
     return isAdminEntry ? <AuthPage portal="admin" /> : <EmployeePortal user={user} onLogout={signOut} />;
   }
 
@@ -81,7 +83,17 @@ export default function App() {
 }
 
 function EmployeeDirectory({ user, onLogout }) {
-  const isAdmin = user.role === 'admin';
+  const canWriteDirectory = can(user, 'directory:write');
+  const canReadAudit = can(user, 'audit:read');
+  const canReadOnboarding = can(user, 'onboarding:read');
+  const canReviewOnboarding = can(user, 'onboarding:review');
+  const canReadWorkforce = can(user, 'workforce:read');
+  const canApproveWorkforce = can(user, 'workforce:approve');
+  const canReadSettings = can(user, 'settings:read');
+  const canWriteSettings = can(user, 'settings:write');
+  const canExport = can(user, 'system:export');
+  const canManageUsers = can(user, 'users:manage');
+  const canWriteChat = can(user, 'chat:write');
   const [activeView, setActiveView] = useState('employees');
   const [employees, setEmployees] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -291,7 +303,7 @@ function EmployeeDirectory({ user, onLogout }) {
               </span>
               <span className="nav-count">{pagination.total}</span>
             </button>
-            {isAdmin && (
+            {canReadAudit && (
               <button
                 type="button"
                 className={`nav-item ${activeView === 'activity' ? 'nav-item-active' : ''}`}
@@ -304,7 +316,7 @@ function EmployeeDirectory({ user, onLogout }) {
                 </span>
               </button>
             )}
-            {isAdmin && (
+            {canReadOnboarding && (
               <button
                 type="button"
                 className={`nav-item ${activeView === 'onboarding' ? 'nav-item-active' : ''}`}
@@ -317,7 +329,7 @@ function EmployeeDirectory({ user, onLogout }) {
                 </span>
               </button>
             )}
-            {isAdmin && (
+            {canReadWorkforce && (
               <button
                 type="button"
                 className={`nav-item ${activeView === 'attendance' ? 'nav-item-active' : ''}`}
@@ -330,7 +342,7 @@ function EmployeeDirectory({ user, onLogout }) {
                 </span>
               </button>
             )}
-            {isAdmin && (
+            {canReadWorkforce && (
               <button
                 type="button"
                 className={`nav-item ${activeView === 'leave' ? 'nav-item-active' : ''}`}
@@ -343,17 +355,32 @@ function EmployeeDirectory({ user, onLogout }) {
                 </span>
               </button>
             )}
-            <button
-              type="button"
-              className={`nav-item ${activeView === 'settings' ? 'nav-item-active' : ''}`}
-              onClick={() => changeView('settings')}
-              aria-current={activeView === 'settings' ? 'page' : undefined}
-            >
-              <span className="nav-item-label">
-                <Icon name="settings" size={19} />
-                Settings
-              </span>
-            </button>
+            {canManageUsers && (
+              <button
+                type="button"
+                className={`nav-item ${activeView === 'team' ? 'nav-item-active' : ''}`}
+                onClick={() => changeView('team')}
+                aria-current={activeView === 'team' ? 'page' : undefined}
+              >
+                <span className="nav-item-label">
+                  <Icon name="shield" size={19} />
+                  Team access
+                </span>
+              </button>
+            )}
+            {canReadSettings && (
+              <button
+                type="button"
+                className={`nav-item ${activeView === 'settings' ? 'nav-item-active' : ''}`}
+                onClick={() => changeView('settings')}
+                aria-current={activeView === 'settings' ? 'page' : undefined}
+              >
+                <span className="nav-item-label">
+                  <Icon name="settings" size={19} />
+                  Settings
+                </span>
+              </button>
+            )}
           </nav>
         </div>
         <div className="sidebar-footer">
@@ -394,11 +421,12 @@ function EmployeeDirectory({ user, onLogout }) {
                 onboarding: 'Onboarding Review',
                 attendance: 'Attendance',
                 leave: 'Leave Requests',
+                team: 'Team Access',
                 employees: 'Employee Directory',
               }[activeView]}</strong>
             </div>
             <div className="topbar-actions">
-              {isAdmin && (
+              {canReadAudit && (
                 <button
                   type="button"
                   className={`activity-shortcut ${activeView === 'activity' ? 'activity-shortcut-active' : ''}`}
@@ -413,7 +441,7 @@ function EmployeeDirectory({ user, onLogout }) {
                 <span className="admin-avatar">{getInitials(user.name)}</span>
                 <div>
                   <strong>{user.name}</strong>
-                  <span>{isAdmin ? 'Administrator' : 'Read-only member'}</span>
+                  <span>{user.roleLabel || roleLabel(user.role)}</span>
                 </div>
                 <button
                   type="button"
@@ -430,7 +458,7 @@ function EmployeeDirectory({ user, onLogout }) {
         </header>
 
         <main className="main-content">
-          {activeView === 'settings' ? null : activeView === 'activity' ? (
+          {activeView === 'settings' || activeView === 'team' ? null : activeView === 'activity' ? (
             <section className="page-header">
               <div className="page-heading">
                 <p className="eyebrow">Administration</p>
@@ -439,7 +467,7 @@ function EmployeeDirectory({ user, onLogout }) {
                   Review account access and employee changes across your workspace.
                 </p>
               </div>
-              <span className="role-badge"><Icon name="shield" size={15} />Admin only</span>
+              <span className="role-badge"><Icon name="shield" size={15} />{user.roleLabel || roleLabel(user.role)}</span>
             </section>
           ) : activeView === 'onboarding' ? (
             <section className="page-header">
@@ -448,7 +476,7 @@ function EmployeeDirectory({ user, onLogout }) {
                 <h1>Onboarding Review</h1>
                 <p className="page-description">Verify employee documents and approve account access.</p>
               </div>
-              <span className="role-badge"><Icon name="shield" size={15} />Admin only</span>
+              <span className="role-badge"><Icon name="shield" size={15} />{canReviewOnboarding ? 'Full access' : 'Read-only'}</span>
             </section>
           ) : activeView === 'attendance' || activeView === 'leave' ? (
             <section className="page-header">
@@ -457,7 +485,7 @@ function EmployeeDirectory({ user, onLogout }) {
                 <h1>{activeView === 'attendance' ? 'Attendance' : 'Leave Requests'}</h1>
                 <p className="page-description">{activeView === 'attendance' ? 'Review employee punch-in and punch-out records.' : 'Approve or reject employee leave applications.'}</p>
               </div>
-              <span className="role-badge"><Icon name="shield" size={15} />Admin only</span>
+              <span className="role-badge"><Icon name="shield" size={15} />{canApproveWorkforce ? 'Full access' : 'Read-only'}</span>
             </section>
           ) : (
             <section className="page-header">
@@ -465,12 +493,12 @@ function EmployeeDirectory({ user, onLogout }) {
                 <p className="eyebrow">People operations</p>
                 <h1>Employee Directory</h1>
                 <p className="page-description">
-                  {isAdmin
+                  {canWriteDirectory
                     ? 'Manage, search, and update employee records in one place.'
-                    : 'Search and browse employee records. Administrator access is required to make changes.'}
+                    : 'Search and browse employee records. Your role has read-only access to the directory.'}
                 </p>
               </div>
-              {isAdmin && (
+              {canWriteDirectory && (
                 <div className="page-header-actions">
                   <button
                     type="button"
@@ -619,7 +647,7 @@ function EmployeeDirectory({ user, onLogout }) {
             {isLoading && <div className="loading-progress" aria-label="Refreshing employee records" />}
 
             {isLoading && employees.length === 0 ? (
-              <EmployeeTableSkeleton canManage={isAdmin} />
+              <EmployeeTableSkeleton canManage={canWriteDirectory} />
             ) : listError && employees.length === 0 ? (
               <div className="empty-state">
                 <span className="empty-icon"><Icon name="alert" size={28} /></span>
@@ -642,7 +670,7 @@ function EmployeeDirectory({ user, onLogout }) {
                     <Icon name="x" size={17} />
                     Clear filters
                   </button>
-                ) : isAdmin ? (
+                ) : canWriteDirectory ? (
                   <button type="button" className="button button-primary" onClick={openCreateForm}>
                     <Icon name="plus" size={17} />
                     Add first employee
@@ -657,13 +685,13 @@ function EmployeeDirectory({ user, onLogout }) {
                   employees={employees}
                   onEdit={openEditForm}
                   onDelete={setDeleteTarget}
-                  canManage={isAdmin}
+                  canManage={canWriteDirectory}
                 />
               </div>
             )}
 
             <footer className="directory-footer">
-              <p>{hasFilters ? 'Filters are applied to these results.' : isAdmin ? 'All employee records' : 'Read-only employee directory'}</p>
+              <p>{hasFilters ? 'Filters are applied to these results.' : canWriteDirectory ? 'All employee records' : 'Read-only employee directory'}</p>
               <Pagination
                 pagination={pagination}
                 page={page}
@@ -678,16 +706,17 @@ function EmployeeDirectory({ user, onLogout }) {
             </>
           )}
 
-          {activeView === 'activity' && <ActivityLog />}
-          {activeView === 'onboarding' && <OnboardingReview />}
-          {(activeView === 'attendance' || activeView === 'leave') && <AdminWorkforce initialTab={activeView} />}
-          {activeView === 'settings' && <SettingsPanel onNotify={addToast} />}
+          {activeView === 'activity' && canReadAudit && <ActivityLog />}
+          {activeView === 'onboarding' && canReadOnboarding && <OnboardingReview canReview={canReviewOnboarding} />}
+          {(activeView === 'attendance' || activeView === 'leave') && canReadWorkforce && <AdminWorkforce initialTab={activeView} canApprove={canApproveWorkforce} />}
+          {activeView === 'team' && canManageUsers && <TeamAccess currentUserId={user.id} onNotify={addToast} />}
+          {activeView === 'settings' && canReadSettings && <SettingsPanel onNotify={addToast} canWrite={canWriteSettings} canExport={canExport} />}
 
           <p className="app-footnote">PeopleHub <span>·</span> Employee Directory</p>
         </main>
       </div>
 
-      {isAdmin && formState && (
+      {canWriteDirectory && formState && (
         <EmployeeForm
           key={formState.employee?.id || 'new'}
           employee={formState.employee}
@@ -695,10 +724,11 @@ function EmployeeDirectory({ user, onLogout }) {
           onClose={closeForm}
           onSaved={handleSaved}
           onNotify={addToast}
+          canWriteChat={canWriteChat}
         />
       )}
 
-      {isAdmin && deleteTarget && (
+      {canWriteDirectory && deleteTarget && (
         <DeleteEmployeeModal
           employee={deleteTarget}
           onClose={closeDeleteModal}
@@ -706,7 +736,7 @@ function EmployeeDirectory({ user, onLogout }) {
         />
       )}
 
-      {isAdmin && isOnboardingOpen && (
+      {canWriteDirectory && isOnboardingOpen && (
         <OnboardingModal onClose={closeOnboardingModal} />
       )}
 

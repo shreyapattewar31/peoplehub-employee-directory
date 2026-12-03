@@ -175,8 +175,8 @@ class ApiClient {
     return (payload as Map<String, dynamic>)['data'] as Map<String, dynamic>;
   }
 
-  Future<void> registerDeviceToken(String token) async {
-    await _send('POST', '/api/me/device-token', body: {'token': token, 'platform': 'android'});
+  Future<void> registerDeviceToken(String token, {String platform = 'android'}) async {
+    await _send('POST', '/api/me/device-token', body: {'token': token, 'platform': platform});
   }
 
   Future<List<dynamic>> messages() async {

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { config } from './config.js';
 import { toUtcIso } from './utils/time.js';
+import { permissionsForRole, ROLE_LABELS } from './permissions.js';
 
 export const SESSION_COOKIE_NAME = 'peoplehub_session';
 export const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -14,11 +15,14 @@ export const sessionCookieOptions = {
 };
 
 export function serializeUser(user) {
+  const role = user.role || 'user';
   return {
     id: user.id,
     name: user.name,
     email: user.email,
-    role: user.role || 'user',
+    role,
+    roleLabel: ROLE_LABELS[role] || ROLE_LABELS.user,
+    permissions: permissionsForRole(role),
     status: user.status || 'active',
     employeeId: user.employee_id ?? null,
     created_at: toUtcIso(user.created_at),

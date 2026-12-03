@@ -259,6 +259,28 @@ export function decideLeaveRequest(id, decision) {
   });
 }
 
+export function getRoleCatalog(options) {
+  return request('/admin/users/roles', options);
+}
+
+export function listStaffUsers(options) {
+  return request('/admin/users', options);
+}
+
+export function createStaffUser(account) {
+  return request('/admin/users', {
+    method: 'POST',
+    body: JSON.stringify(account),
+  });
+}
+
+export function updateStaffUserRole(id, role) {
+  return request(`/admin/users/${encodeURIComponent(id)}/role`, {
+    method: 'PATCH',
+    body: JSON.stringify({ role }),
+  });
+}
+
 export function listMyMessages(options) {
   return request('/me/messages', options);
 }

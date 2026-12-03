@@ -123,6 +123,7 @@ export const openapiSpec = {
     { name: 'Administration', description: 'Administrator settings, email, logs, and backups.' },
     { name: 'Onboarding Review', description: 'Administrator document verification and employee approval.' },
     { name: 'Workforce Administration', description: 'Administrator attendance and leave oversight.' },
+    { name: 'Team Access', description: 'Staff accounts, roles, and the permission catalog. Requires the users:manage permission.' },
   ],
   paths: {
     '/api/health': {
@@ -676,6 +677,36 @@ export const openapiSpec = {
         responses: withErrors(createdJsonResponse('Message sent.', { type: 'object', required: ['data'], properties: { data: { type: 'object', required: ['id', 'senderRole', 'body', 'createdAt', 'mine'], properties: { id: { type: 'integer' }, senderRole: { type: 'string', enum: ['employee', 'admin'] }, body: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' }, mine: { type: 'boolean' } } } } }), 400, 401, 403, 404, 429),
       }),
     },
+
+    '/api/admin/users/roles': {
+      get: operation('Get the role and permission catalog', 'Team Access', {
+        description: 'Requires the users:manage permission. Returns every staff role with its granted permissions and the full permission catalog.',
+        security: sessionSecurity,
+        responses: withErrors(jsonResponse('Role catalog and permission definitions.', { type: 'object', required: ['data'], properties: { data: { type: 'object', required: ['roles', 'permissions'], properties: { roles: { type: 'array', items: schemaRef('RoleCatalogEntry') }, permissions: { type: 'array', items: schemaRef('PermissionDefinition') } } } } }), 401, 403),
+      }),
+    },
+    '/api/admin/users': {
+      get: operation('List staff accounts', 'Team Access', {
+        description: 'Requires the users:manage permission. Lists administrator and staff accounts (accounts not linked to an employee).',
+        security: sessionSecurity,
+        responses: withErrors(jsonResponse('Staff accounts.', { type: 'object', required: ['data'], properties: { data: { type: 'array', items: schemaRef('StaffUser') } } }), 401, 403),
+      }),
+      post: operation('Create a staff account', 'Team Access', {
+        description: 'Requires the users:manage permission. Creates an active staff account with the chosen role. Rate limit: 120 mutations per 15 minutes.',
+        security: sessionSecurity,
+        requestBody: jsonBody(withTurnstile('StaffUserInput')),
+        responses: withErrors(createdJsonResponse('Staff account created.', dataSchema('StaffUser')), 400, 401, 403, 409, 429, 502),
+      }),
+    },
+    '/api/admin/users/{id}/role': {
+      parameters: [parameterRef('AccountId')],
+      patch: operation('Change a staff account role', 'Team Access', {
+        description: 'Requires the users:manage permission. You cannot change your own role or remove the last administrator. Rate limit: 120 mutations per 15 minutes.',
+        security: sessionSecurity,
+        requestBody: jsonBody(schemaRef('StaffRoleInput')),
+        responses: withErrors(jsonResponse('Updated staff account.', dataSchema('StaffUser')), 400, 401, 403, 404, 409, 429),
+      }),
+    },
   },
   components: {
     securitySchemes: {
@@ -709,6 +740,9 @@ export const openapiSpec = {
       },
       LeaveId: {
         name: 'id', in: 'path', required: true, description: 'Positive leave request ID.', schema: { type: 'integer', minimum: 1 },
+      },
+      AccountId: {
+        name: 'id', in: 'path', required: true, description: 'Positive staff account ID.', schema: { type: 'integer', minimum: 1 },
       },
       Page: {
         name: 'page', in: 'query', description: 'Page number.', schema: { type: 'integer', minimum: 1, default: 1 },
@@ -756,7 +790,9 @@ export const openapiSpec = {
           id: { type: 'integer' },
           name: { type: 'string' },
           email: { type: 'string', format: 'email' },
-          role: { type: 'string', enum: ['admin', 'user'] },
+          role: { type: 'string', enum: ['admin', 'director', 'manager', 'hr', 'assistant', 'user'] },
+          roleLabel: { type: 'string', description: 'Human-readable role name.' },
+          permissions: { type: 'array', items: { type: 'string' }, description: 'Permission keys granted to this role.' },
           employeeId: { type: 'integer', nullable: true },
           status: { type: 'string', enum: ['pending', 'active', 'blocked'] },
           created_at: { type: 'string', format: 'date-time' },
@@ -1063,7 +1099,7 @@ export const openapiSpec = {
       AuditAction: {
         type: 'string',
         enum: [
-          'account.registered', 'auth.login', 'auth.logout', 'employee.created', 'employee.updated', 'employee.deleted',
+          'account.registered', 'account.created', 'account.role_updated', 'auth.login', 'auth.logout', 'employee.created', 'employee.updated', 'employee.deleted',
           'settings.updated', 'onboarding.form_link_saved', 'onboarding.submitted', 'onboarding.document_verified',
           'onboarding.document_rejected', 'onboarding.approved', 'onboarding.rejected', 'onboarding.activation_link_created',
           'attendance.punched_in', 'attendance.punched_out', 'leave.requested', 'leave.cancelled', 'leave.approved',
@@ -1120,6 +1156,58 @@ export const openapiSpec = {
           user_id: { type: 'integer', nullable: true },
           ip_address: { type: 'string', nullable: true },
           created_at: { type: 'string', format: 'date-time' },
+        },
+      },
+      StaffUser: {
+        type: 'object',
+        required: ['id', 'name', 'email', 'role', 'status'],
+        properties: {
+          id: { type: 'integer' },
+          name: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+          role: { type: 'string', enum: ['admin', 'director', 'manager', 'hr', 'assistant'] },
+          roleLabel: { type: 'string' },
+          permissions: { type: 'array', items: { type: 'string' } },
+          status: { type: 'string', enum: ['pending', 'active', 'blocked'] },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time' },
+        },
+      },
+      StaffUserInput: {
+        type: 'object',
+        required: ['name', 'email', 'password', 'role'],
+        properties: {
+          name: { type: 'string', minLength: 2, maxLength: 100 },
+          email: { type: 'string', format: 'email', maxLength: 255 },
+          password: { type: 'string', minLength: 8, maxLength: 72, description: 'At least one letter and one digit; at most 72 UTF-8 bytes.' },
+          role: { type: 'string', enum: ['admin', 'director', 'manager', 'hr', 'assistant'] },
+        },
+      },
+      StaffRoleInput: {
+        type: 'object',
+        required: ['role'],
+        properties: {
+          role: { type: 'string', enum: ['admin', 'director', 'manager', 'hr', 'assistant'] },
+        },
+      },
+      RoleCatalogEntry: {
+        type: 'object',
+        required: ['role', 'label', 'permissions'],
+        properties: {
+          role: { type: 'string', enum: ['admin', 'director', 'manager', 'hr', 'assistant'] },
+          label: { type: 'string' },
+          description: { type: 'string' },
+          permissions: { type: 'array', items: { type: 'string' } },
+        },
+      },
+      PermissionDefinition: {
+        type: 'object',
+        required: ['id', 'label', 'group'],
+        properties: {
+          id: { type: 'string' },
+          label: { type: 'string' },
+          group: { type: 'string' },
+          description: { type: 'string' },
         },
       },
     },

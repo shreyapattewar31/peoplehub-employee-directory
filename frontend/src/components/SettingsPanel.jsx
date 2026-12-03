@@ -28,7 +28,7 @@ const TIME_ZONES = [
 
 const DEFAULTS = { timezone: 'UTC', dateFormat: 'short', timeFormat: '12h' };
 
-export default function SettingsPanel({ onNotify }) {
+export default function SettingsPanel({ onNotify, canWrite = true, canExport = true }) {
   const [settings, setSettings] = useState(null);
   const [values, setValues] = useState(() => readDraft('admin.settings', DEFAULTS));
   const [errors, setErrors] = useState({});
@@ -98,8 +98,12 @@ export default function SettingsPanel({ onNotify }) {
   }, [logLevel]);
 
   useEffect(() => {
+    if (!canExport) {
+      setIsLoadingLogs(false);
+      return;
+    }
     loadLogs();
-  }, [loadLogs]);
+  }, [loadLogs, canExport]);
 
   const handleSettingsSave = async (event) => {
     event.preventDefault();
@@ -183,7 +187,7 @@ export default function SettingsPanel({ onNotify }) {
           <h1 id="settings-title">Admin Settings</h1>
           <p className="page-description">Configure display preferences, email delivery, security, logs, and backups.</p>
         </div>
-        <span className="role-badge"><Icon name="shield" size={15} />Admin only</span>
+        <span className="role-badge"><Icon name="shield" size={15} />{canWrite ? 'Full access' : 'Read-only'}</span>
       </div>
 
       {message && (
@@ -211,7 +215,7 @@ export default function SettingsPanel({ onNotify }) {
                   list="timezone-options"
                   value={values.timezone}
                   onChange={(event) => updateSetting('timezone', event.target.value)}
-                  disabled={isSaving || isLoading}
+                  disabled={isSaving || isLoading || !canWrite}
                   aria-invalid={Boolean(errors.timezone)}
                 />
                 <datalist id="timezone-options">{TIME_ZONES.map((zone) => <option key={zone} value={zone} />)}</datalist>
@@ -221,7 +225,7 @@ export default function SettingsPanel({ onNotify }) {
               </div>
               <div className="form-field">
                 <label htmlFor="settings-date-format">Date format</label>
-                <select id="settings-date-format" value={values.dateFormat} onChange={(event) => updateSetting('dateFormat', event.target.value)} disabled={isSaving || isLoading}>
+                <select id="settings-date-format" value={values.dateFormat} onChange={(event) => updateSetting('dateFormat', event.target.value)} disabled={isSaving || isLoading || !canWrite}>
                   <option value="short">Nov 26, 2026</option>
                   <option value="numeric">11/26/2026</option>
                   <option value="dayFirst">26/11/2026</option>
@@ -231,7 +235,7 @@ export default function SettingsPanel({ onNotify }) {
               </div>
               <div className="form-field">
                 <label htmlFor="settings-time-format">Time format</label>
-                <select id="settings-time-format" value={values.timeFormat} onChange={(event) => updateSetting('timeFormat', event.target.value)} disabled={isSaving || isLoading}>
+                <select id="settings-time-format" value={values.timeFormat} onChange={(event) => updateSetting('timeFormat', event.target.value)} disabled={isSaving || isLoading || !canWrite}>
                   <option value="12h">12-hour (2:30 PM)</option>
                   <option value="24h">24-hour (14:30)</option>
                 </select>
@@ -247,10 +251,10 @@ export default function SettingsPanel({ onNotify }) {
             <TurnstileField
               ref={settingsTurnstile}
               error={errors.captcha}
-              disabled={isSaving || isLoading}
+              disabled={isSaving || isLoading || !canWrite}
               onErrorClear={() => setErrors((current) => ({ ...current, captcha: '' }))}
             />
-            <div className="settings-actions"><button type="submit" className="button button-primary" disabled={isSaving || isLoading}>{isSaving ? <span className="spinner" /> : <Icon name="check" size={17} />}{isSaving ? 'Saving…' : 'Save display settings'}</button></div>
+            <div className="settings-actions"><button type="submit" className="button button-primary" disabled={isSaving || isLoading || !canWrite}>{isSaving ? <span className="spinner" /> : <Icon name="check" size={17} />}{isSaving ? 'Saving…' : 'Save display settings'}</button></div>
           </form>
         </article>
 
@@ -267,16 +271,16 @@ export default function SettingsPanel({ onNotify }) {
           <form onSubmit={handleEmailTest} noValidate>
             <div className="form-field">
               <label htmlFor="email-test-recipient">Send a test email to</label>
-              <input id="email-test-recipient" type="email" value={email} onChange={(event) => { setEmail(event.target.value); setEmailError(''); setEmailTurnstileError(''); setEmailMessage(''); }} placeholder="admin@company.com" maxLength={255} disabled={isSendingEmail} />
+              <input id="email-test-recipient" type="email" value={email} onChange={(event) => { setEmail(event.target.value); setEmailError(''); setEmailTurnstileError(''); setEmailMessage(''); }} placeholder="admin@company.com" maxLength={255} disabled={isSendingEmail || !canWrite} />
               {emailError && <p className="field-error">{emailError}</p>}
             </div>
             <TurnstileField
               ref={emailTurnstile}
               error={emailTurnstileError}
-              disabled={isSendingEmail}
+              disabled={isSendingEmail || !canWrite}
               onErrorClear={() => setEmailTurnstileError('')}
             />
-            <div className="settings-actions"><button type="submit" className="button button-secondary" disabled={isSendingEmail || !settings?.smtpConfigured}>{isSendingEmail ? <span className="spinner" /> : <Icon name="mail" size={17} />}{isSendingEmail ? 'Sending…' : 'Send test email'}</button></div>
+            <div className="settings-actions"><button type="submit" className="button button-secondary" disabled={isSendingEmail || !canWrite || !settings?.smtpConfigured}>{isSendingEmail ? <span className="spinner" /> : <Icon name="mail" size={17} />}{isSendingEmail ? 'Sending…' : 'Send test email'}</button></div>
             {emailMessage && <p className="settings-success" role="status"><Icon name="check" size={15} />{emailMessage}</p>}
           </form>
         </article>
@@ -295,6 +299,7 @@ export default function SettingsPanel({ onNotify }) {
           <p className="settings-help">Google Forms imports use a private Bearer token instead of browser Turnstile. Configure the public URL with <code>PUBLIC_APP_URL</code> for shared links.</p>
         </article>
 
+        {canExport && (<>
         <article className="settings-card settings-card-wide">
           <div className="settings-card-heading">
             <span className="settings-icon"><Icon name="download" size={20} /></span>
@@ -330,6 +335,7 @@ export default function SettingsPanel({ onNotify }) {
             </div>
           )}
         </article>
+        </>)}
       </div>
     </section>
   );

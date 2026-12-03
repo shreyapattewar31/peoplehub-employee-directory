@@ -7,7 +7,7 @@ import {
   employeeChanges,
   updatedEmployeeSummary,
 } from '../audit.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { requirePermission } from '../middleware/auth.js';
 import { parseListQuery, validateEmployee, validateId } from '../validation.js';
 import { EMPLOYEE_COLUMNS, serializeEmployee } from '../utils/employees.js';
 import {
@@ -126,7 +126,7 @@ export function createEmployeesRouter(database = pool, {
     res.json({ data: serializeEmployee(employee) });
   }));
 
-  router.post('/', mutationLimiter, turnstileMiddleware, requireAdmin, asyncHandler(async (req, res) => {
+  router.post('/', mutationLimiter, turnstileMiddleware, requirePermission('directory:write'), asyncHandler(async (req, res) => {
     const { errors, value } = validateEmployee(req.body);
 
     if (Object.keys(errors).length > 0) {
@@ -169,7 +169,7 @@ export function createEmployeesRouter(database = pool, {
       .json({ data: serializeEmployee(employee) });
   }));
 
-  router.put('/:id', mutationLimiter, turnstileMiddleware, requireAdmin, asyncHandler(async (req, res) => {
+  router.put('/:id', mutationLimiter, turnstileMiddleware, requirePermission('directory:write'), asyncHandler(async (req, res) => {
     const id = validateId(req.params.id);
 
     if (!id) {
@@ -235,7 +235,7 @@ export function createEmployeesRouter(database = pool, {
     res.json({ data: serializeEmployee(employee) });
   }));
 
-  router.patch('/:id', mutationLimiter, turnstileMiddleware, requireAdmin, asyncHandler(async (req, res) => {
+  router.patch('/:id', mutationLimiter, turnstileMiddleware, requirePermission('directory:write'), asyncHandler(async (req, res) => {
     const id = validateId(req.params.id);
 
     if (!id) {
@@ -336,7 +336,7 @@ export function createEmployeesRouter(database = pool, {
     }
   }));
 
-  router.post('/:id/photo', uploadLimiter, upload.single('photo'), turnstileMiddleware, requireAdmin, asyncHandler(async (req, res) => {
+  router.post('/:id/photo', uploadLimiter, upload.single('photo'), turnstileMiddleware, requirePermission('directory:write'), asyncHandler(async (req, res) => {
     const id = validateId(req.params.id);
     if (!id) {
       return res.status(400).json({ error: 'Employee ID must be a positive integer.' });
@@ -386,7 +386,7 @@ export function createEmployeesRouter(database = pool, {
     res.json({ data: serializeEmployee(employee) });
   }));
 
-  router.delete('/:id/photo', uploadLimiter, turnstileMiddleware, requireAdmin, asyncHandler(async (req, res) => {
+  router.delete('/:id/photo', uploadLimiter, turnstileMiddleware, requirePermission('directory:write'), asyncHandler(async (req, res) => {
     const id = validateId(req.params.id);
     if (!id) {
       return res.status(400).json({ error: 'Employee ID must be a positive integer.' });
@@ -422,7 +422,7 @@ export function createEmployeesRouter(database = pool, {
     res.status(204).end();
   }));
 
-  router.delete('/:id', mutationLimiter, turnstileMiddleware, requireAdmin, asyncHandler(async (req, res) => {
+  router.delete('/:id', mutationLimiter, turnstileMiddleware, requirePermission('directory:write'), asyncHandler(async (req, res) => {
     const id = validateId(req.params.id);
 
     if (!id) {

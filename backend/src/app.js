@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { pool } from './db.js';
-import { createAuthMiddleware, requireAdmin } from './middleware/auth.js';
+import { createAuthMiddleware, requirePermission } from './middleware/auth.js';
 import { createAuditLogsRouter } from './routes/auditLogs.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createEmployeesRouter } from './routes/employees.js';
@@ -15,6 +15,7 @@ import { createOnboardingRouter } from './routes/onboarding.js';
 import { createOnboardingApplicationsRouter } from './routes/onboardingApplications.js';
 import { createOnboardingReviewRouter } from './routes/onboardingReview.js';
 import { createAdminRouter } from './routes/admin.js';
+import { createAdminUsersRouter } from './routes/adminUsers.js';
 import { createMeRouter } from './routes/me.js';
 import { createAdminWorkforceRouter } from './routes/adminWorkforce.js';
 import { verifyTurnstile } from './turnstile.js';
@@ -100,20 +101,24 @@ export function createApp(database = pool, {
   app.use('/api/me', authenticate, createMeRouter(database, {
     mutationLimiter: rateLimiters.mutation,
   }));
-  app.use('/api/employees', authenticate, requireAdmin, createEmployeesRouter(database, {
+  app.use('/api/employees', authenticate, requirePermission('directory:read'), createEmployeesRouter(database, {
     mutationLimiter: rateLimiters.mutation,
     uploadLimiter: rateLimiters.upload,
     turnstileMiddleware,
   }));
-  app.use('/api/audit-logs', authenticate, requireAdmin, createAuditLogsRouter(database));
-  app.use('/api/admin', authenticate, requireAdmin, createAdminRouter(database, {
+  app.use('/api/audit-logs', authenticate, requirePermission('audit:read'), createAuditLogsRouter(database));
+  app.use('/api/admin', authenticate, createAdminRouter(database, {
     mutationLimiter: rateLimiters.mutation,
     exportLimiter: rateLimiters.export,
     turnstileMiddleware,
     emailSender,
   }));
-  app.use('/api/admin/onboarding', authenticate, requireAdmin, createOnboardingReviewRouter(database, { emailSender }));
-  app.use('/api/admin/workforce', authenticate, requireAdmin, createAdminWorkforceRouter(database, {
+  app.use('/api/admin/users', authenticate, requirePermission('users:manage'), createAdminUsersRouter(database, {
+    mutationLimiter: rateLimiters.mutation,
+    turnstileMiddleware,
+  }));
+  app.use('/api/admin/onboarding', authenticate, requirePermission('onboarding:read'), createOnboardingReviewRouter(database, { emailSender }));
+  app.use('/api/admin/workforce', authenticate, createAdminWorkforceRouter(database, {
     mutationLimiter: rateLimiters.mutation,
   }));
   app.use('/api', notFoundHandler);

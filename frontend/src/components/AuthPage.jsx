@@ -167,14 +167,14 @@ export default function AuthPage({ initialMode = 'login', portal = 'admin' }) {
         </div>
 
         <div className="auth-card">
-          <p className="auth-eyebrow">{isEmployee ? 'Employee access' : isRegistering ? 'Administrator setup' : 'Administration'}</p>
-          <h2>{isEmployee ? 'Employee sign in' : isRegistering ? 'Create the first administrator' : 'Administrator sign in'}</h2>
+          <p className="auth-eyebrow">{isEmployee ? 'Employee access' : isRegistering ? 'Administrator setup' : 'Staff access'}</p>
+          <h2>{isEmployee ? 'Employee sign in' : isRegistering ? 'Create the first administrator' : 'Staff sign in'}</h2>
           <p className="auth-intro">
             {isEmployee
               ? 'Sign in to your own attendance and leave dashboard.'
               : isRegistering
                 ? 'Create the first administrator account for this workspace.'
-                : 'Enter your administrator account details to manage PeopleHub.'}
+                : 'Sign in with your staff account. Administrators, directors, managers, HR, and assistants each see the tools their role allows.'}
           </p>
           {isEmployee && (
             <div className="member-notice auth-access-notice">
@@ -323,7 +323,7 @@ export default function AuthPage({ initialMode = 'login', portal = 'admin' }) {
                 <p className="auth-switch">
                   {isRegistering ? 'Administrator already created?' : 'Setting up PeopleHub?'}{' '}
                   <button type="button" onClick={() => switchMode(isRegistering ? 'login' : 'register')}>
-                    {isRegistering ? 'Administrator sign in' : 'Create first admin'}
+                    {isRegistering ? 'Staff sign in' : 'Create first admin'}
                   </button>
                 </p>
               )}

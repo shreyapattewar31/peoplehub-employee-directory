@@ -7,6 +7,7 @@ import { getBusinessDate, inclusiveDayCount, isValidDateString } from '../utils/
 import { toUtcIso, workedSecondsBetween } from '../utils/time.js';
 import { validateId } from '../validation.js';
 import { serializeMessage, validateMessageBody } from '../utils/messages.js';
+import { requirePermission } from '../middleware/auth.js';
 
 const LEAVE_STATUSES = new Set(['pending', 'approved', 'rejected', 'cancelled']);
 
@@ -97,7 +98,7 @@ export function createAdminWorkforceRouter(database = pool, {
 } = {}) {
   const router = Router();
 
-  router.get('/attendance', asyncHandler(async (req, res) => {
+  router.get('/attendance', requirePermission('workforce:read'), asyncHandler(async (req, res) => {
     const range = attendanceRange(req.query);
     if (!range) {
       return res.status(400).json({ error: 'Provide a valid attendance date range of no more than 31 days.' });
@@ -130,7 +131,7 @@ export function createAdminWorkforceRouter(database = pool, {
     res.json({ data: punches, summary: summarizeAttendance(punches), range });
   }));
 
-  router.get('/leave', asyncHandler(async (req, res) => {
+  router.get('/leave', requirePermission('workforce:read'), asyncHandler(async (req, res) => {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const pageSize = Math.min(100, Math.max(1, Number.parseInt(req.query.pageSize, 10) || 25));
     const status = LEAVE_STATUSES.has(req.query.status) ? req.query.status : '';
@@ -175,7 +176,7 @@ export function createAdminWorkforceRouter(database = pool, {
     });
   }));
 
-  router.post('/leave/:id/decision', mutationLimiter, asyncHandler(async (req, res) => {
+  router.post('/leave/:id/decision', mutationLimiter, requirePermission('workforce:approve'), asyncHandler(async (req, res) => {
     const id = validateId(req.params.id);
     const decision = req.body?.decision;
     const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim() : '';
@@ -266,7 +267,7 @@ export function createAdminWorkforceRouter(database = pool, {
     res.json({ data: serializeLeave(leave) });
   }));
 
-  router.get('/employees/:employeeId/messages', asyncHandler(async (req, res) => {
+  router.get('/employees/:employeeId/messages', requirePermission('chat:read'), asyncHandler(async (req, res) => {
     const employeeId = validateId(req.params.employeeId);
     if (!employeeId) {
       return res.status(400).json({ error: 'Employee ID must be a positive integer.' });
@@ -287,7 +288,7 @@ export function createAdminWorkforceRouter(database = pool, {
     res.json({ data: rows.map((row) => serializeMessage(row, req.user.id)) });
   }));
 
-  router.post('/employees/:employeeId/messages', mutationLimiter, asyncHandler(async (req, res) => {
+  router.post('/employees/:employeeId/messages', mutationLimiter, requirePermission('chat:write'), asyncHandler(async (req, res) => {
     const employeeId = validateId(req.params.employeeId);
     if (!employeeId) {
       return res.status(400).json({ error: 'Employee ID must be a positive integer.' });

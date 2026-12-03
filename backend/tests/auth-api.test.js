@@ -240,7 +240,8 @@ test('login keeps administrator and employee accounts in their own portals', asy
   const passwordHash = await hashPassword('Directory123');
 
   for (const account of [
-    { role: 'admin', portal: 'employee', message: /administrator sign-in page/i },
+    { role: 'admin', portal: 'employee', message: /staff sign-in page/i },
+    { role: 'hr', portal: 'employee', message: /staff sign-in page/i },
     { role: 'user', portal: 'admin', message: /employee sign-in page/i },
   ]) {
     const database = createMockDatabase([[[{
@@ -297,6 +298,40 @@ test('active employees can sign in through the employee portal', async () => {
 
     assert.equal(response.status, 200);
     assert.equal(body.data.role, 'user');
+    assert.ok(sessionCookie(response)?.startsWith(`${SESSION_COOKIE_NAME}=`));
+  });
+});
+
+test('staff accounts sign in through the admin portal with their permissions', async () => {
+  const passwordHash = await hashPassword('Directory123');
+  const database = createMockDatabase([
+    [[{
+      id: 9,
+      name: 'Morgan HR',
+      email: 'morgan@example.com',
+      password_hash: passwordHash,
+      role: 'hr',
+      status: 'active',
+      created_at: '2026-11-27 10:00:00',
+    }]],
+    [{}],
+    [{ affectedRows: 0 }],
+    [{}],
+  ]);
+
+  await withServer(database, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'morgan@example.com', password: 'Directory123', portal: 'admin' }),
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.data.role, 'hr');
+    assert.equal(body.data.roleLabel, 'HR');
+    assert.ok(body.data.permissions.includes('directory:write'));
+    assert.equal(body.data.permissions.includes('users:manage'), false);
     assert.ok(sessionCookie(response)?.startsWith(`${SESSION_COOKIE_NAME}=`));
   });
 });

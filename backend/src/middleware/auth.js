@@ -5,6 +5,7 @@ import {
   SESSION_COOKIE_NAME,
   sessionCookieOptions,
 } from '../auth.js';
+import { hasPermission } from '../permissions.js';
 
 export function createAuthMiddleware(database = pool) {
   return async (req, res, next) => {
@@ -37,12 +38,17 @@ export function createAuthMiddleware(database = pool) {
   };
 }
 
-export function requireAdmin(req, res, next) {
-  if (req.user?.role !== 'admin') {
-    return res.status(403).json({ error: 'Administrator access is required.' });
-  }
+export function requirePermission(...permissions) {
+  return (req, res, next) => {
+    if (!hasPermission(req.user?.role, ...permissions)) {
+      return res.status(403).json({
+        error: 'You do not have permission to perform this action.',
+        code: 'FORBIDDEN',
+      });
+    }
 
-  return next();
+    return next();
+  };
 }
 
 export const requireAuth = createAuthMiddleware();

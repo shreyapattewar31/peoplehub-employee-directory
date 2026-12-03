@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -15,7 +17,7 @@ const AndroidNotificationChannel _leaveChannel = AndroidNotificationChannel(
 final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
 String? _currentToken;
 
-FirebaseOptions get _firebaseOptions => const FirebaseOptions(
+FirebaseOptions get _firebaseOptions => FirebaseOptions(
       apiKey: kFirebaseApiKey,
       appId: kFirebaseAppId,
       messagingSenderId: kFirebaseMessagingSenderId,
@@ -43,11 +45,14 @@ Future<void> initPush(ApiClient api) async {
     await _notifications.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        iOS: DarwinInitializationSettings(),
       ),
     );
-    await _notifications
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(_leaveChannel);
+    if (Platform.isAndroid) {
+      await _notifications
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(_leaveChannel);
+    }
 
     FirebaseMessaging.onMessage.listen((message) {
       final notification = message.notification;
@@ -66,6 +71,7 @@ Future<void> initPush(ApiClient api) async {
             importance: Importance.high,
             priority: Priority.high,
           ),
+          iOS: const DarwinNotificationDetails(),
         ),
       );
     });
@@ -82,7 +88,7 @@ Future<void> initPush(ApiClient api) async {
 
 Future<void> _postToken(ApiClient api, String token) async {
   try {
-    await api.registerDeviceToken(token);
+    await api.registerDeviceToken(token, platform: Platform.isIOS ? 'ios' : 'android');
   } on ApiException {
     // Registration is best-effort: the endpoint only exists once the backend is deployed.
   }

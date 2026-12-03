@@ -274,7 +274,7 @@ test('non-admin accounts cannot access employee data', async () => {
       });
 
       assert.equal(response.status, 403);
-      assert.match((await response.json()).error, /Administrator access/);
+      assert.match((await response.json()).error, /permission/i);
     }
 
     assert.equal(database.calls.length, 0);

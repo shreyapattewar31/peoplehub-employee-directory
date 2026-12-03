@@ -17,7 +17,7 @@ const DOCUMENT_LABELS = {
   bank_book: 'Bank book / statement',
 };
 
-export default function OnboardingReview() {
+export default function OnboardingReview({ canReview = true }) {
   const [applications, setApplications] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 10, total: 0, totalPages: 1 });
   const [page, setPage] = useState(1);
@@ -177,19 +177,25 @@ export default function OnboardingReview() {
                     <div><strong>{DOCUMENT_LABELS[document.documentType]}</strong><small>{document.uploaded ? `${document.format?.toUpperCase()} · ${Math.ceil(document.bytes / 1024)} KB` : 'Not uploaded'}</small>{document.rejectionReason && <p className="field-error">{document.rejectionReason}</p>}</div>
                     <div className="review-document-actions">
                       {document.downloadPath && <a className="button button-secondary button-small" href={buildApiUrl(document.downloadPath)} target="_blank" rel="noreferrer"><Icon name="download" size={15} />View</a>}
-                      {document.uploaded && <><button type="button" className="button button-primary button-small" disabled={Boolean(action) || document.verificationStatus === 'verified'} onClick={() => verifyDocument(document.documentType, 'verified')}>{action === `${document.documentType}:verified` ? <span className="spinner" aria-hidden="true" /> : <Icon name="check" size={15} />}Verify</button><button type="button" className="button button-secondary button-small" disabled={Boolean(action) || document.verificationStatus === 'rejected'} onClick={() => verifyDocument(document.documentType, 'rejected')}>Reject</button></>}
+                      {document.uploaded && canReview && <><button type="button" className="button button-primary button-small" disabled={Boolean(action) || document.verificationStatus === 'verified'} onClick={() => verifyDocument(document.documentType, 'verified')}>{action === `${document.documentType}:verified` ? <span className="spinner" aria-hidden="true" /> : <Icon name="check" size={15} />}Verify</button><button type="button" className="button button-secondary button-small" disabled={Boolean(action) || document.verificationStatus === 'rejected'} onClick={() => verifyDocument(document.documentType, 'rejected')}>Reject</button></>}
                     </div>
                   </div>
                 ))}
               </div>
 
               <h3 className="review-section-title">Final decision</h3>
-              <div className="auth-field"><label htmlFor="onboarding-decision-comment">Decision comment</label><textarea id="onboarding-decision-comment" rows="2" maxLength={500} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Optional note for the employee record" /></div>
-              <div className="onboarding-actions">
-                <button type="button" className="button button-secondary" disabled={Boolean(action) || decided} onClick={() => decide('rejected')}>Reject application</button>
-                <button type="button" className="button button-primary" disabled={Boolean(action) || decided || !allVerified} onClick={() => decide('approved')}><Icon name="check" size={18} />Approve onboarding</button>
-              </div>
-              {!allVerified && !decided && <p className="field-help">Approve becomes available after all three documents are verified.</p>}
+              {canReview ? (
+                <>
+                  <div className="auth-field"><label htmlFor="onboarding-decision-comment">Decision comment</label><textarea id="onboarding-decision-comment" rows="2" maxLength={500} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Optional note for the employee record" /></div>
+                  <div className="onboarding-actions">
+                    <button type="button" className="button button-secondary" disabled={Boolean(action) || decided} onClick={() => decide('rejected')}>Reject application</button>
+                    <button type="button" className="button button-primary" disabled={Boolean(action) || decided || !allVerified} onClick={() => decide('approved')}><Icon name="check" size={18} />Approve onboarding</button>
+                  </div>
+                  {!allVerified && !decided && <p className="field-help">Approve becomes available after all three documents are verified.</p>}
+                </>
+              ) : (
+                <p className="read-only-note"><Icon name="lock" size={15} />Your role can read applications but cannot verify documents or make decisions.</p>
+              )}
               {notice && <div className="alert alert-success" role="status"><Icon name="check" size={18} /><span>{notice}</span></div>}
               {decided && <div className="alert alert-success" role="status"><Icon name="check" size={18} /><span>{detail.onboardingStatus === 'approved' ? detail.accountStatus === 'active' ? 'Approved. Employee sign-in is active.' : 'Approved. Employee account activation is ready.' : 'Rejected. Employee sign-in remains blocked.'}</span></div>}
               {detail.canActivate && (
@@ -199,7 +205,7 @@ export default function OnboardingReview() {
                   {activationUrl && <input type="text" value={activationUrl} readOnly aria-label="Employee activation link" onFocus={(event) => event.target.select()} />}
                   <div className="onboarding-actions">
                     {activationUrl && <button type="button" className="button button-secondary button-small" onClick={copyActivationLink}>Copy link</button>}
-                    <button type="button" className="button button-primary button-small" onClick={generateActivationLink} disabled={Boolean(action)}>{action === 'activation-link' ? <span className="spinner" aria-hidden="true" /> : <Icon name="shield" size={15} />}{activationUrl ? 'Generate new link' : 'Generate activation link'}</button>
+                    {canReview && <button type="button" className="button button-primary button-small" onClick={generateActivationLink} disabled={Boolean(action)}>{action === 'activation-link' ? <span className="spinner" aria-hidden="true" /> : <Icon name="shield" size={15} />}{activationUrl ? 'Generate new link' : 'Generate activation link'}</button>}
                   </div>
                 </div>
               )}

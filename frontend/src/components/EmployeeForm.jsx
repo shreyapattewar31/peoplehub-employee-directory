@@ -39,7 +39,7 @@ function FormField({ name, label, labelHint, helper, error, children, fullWidth 
   );
 }
 
-export default function EmployeeForm({ employee, departments, onClose, onSaved, onNotify }) {
+export default function EmployeeForm({ employee, departments, onClose, onSaved, onNotify, canWriteChat = true }) {
   const draftKey = `employee.${employee?.id || 'new'}`;
   const defaults = employee
     ? {
@@ -412,6 +412,7 @@ export default function EmployeeForm({ employee, departments, onClose, onSaved, 
             emptyHint="No messages yet. Start the conversation."
             loadMessages={loadChat}
             sendMessage={sendChat}
+            canSend={canWriteChat}
           />
         </div>
       )}

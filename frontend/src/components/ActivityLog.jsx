@@ -13,6 +13,8 @@ const ACTION_OPTIONS = [
   { value: 'employee.updated', label: 'Employee updates' },
   { value: 'employee.deleted', label: 'Employees deleted' },
   { value: 'account.registered', label: 'Accounts created' },
+  { value: 'account.created', label: 'Staff accounts created' },
+  { value: 'account.role_updated', label: 'Role changes' },
   { value: 'auth.login', label: 'Sign-ins' },
   { value: 'auth.logout', label: 'Sign-outs' },
 ];
@@ -22,6 +24,8 @@ const ACTION_META = {
   'employee.updated': { label: 'Employee updated', tone: 'info' },
   'employee.deleted': { label: 'Employee deleted', tone: 'danger' },
   'account.registered': { label: 'Account created', tone: 'info' },
+  'account.created': { label: 'Staff account created', tone: 'info' },
+  'account.role_updated': { label: 'Role updated', tone: 'info' },
   'auth.login': { label: 'Signed in', tone: 'neutral' },
   'auth.logout': { label: 'Signed out', tone: 'neutral' },
 };

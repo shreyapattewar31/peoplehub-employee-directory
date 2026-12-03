@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -41,18 +43,20 @@ class _LoginScreenState extends State<LoginScreen> {
           }
         },
       ));
-    (_controller.platform as AndroidWebViewController).setOnShowFileSelector((params) async {
-      const channel = MethodChannel('peoplehub/file_picker');
-      final uri = await channel.invokeMethod<String>('pickFile');
-      return uri == null ? <String>[] : <String>[uri];
-    });
+    // Android needs a native file picker for onboarding document uploads inside
+    // the WebView; iOS/WKWebView presents its own document picker for file inputs.
+    if (Platform.isAndroid) {
+      (_controller.platform as AndroidWebViewController).setOnShowFileSelector((params) async {
+        const channel = MethodChannel('peoplehub/file_picker');
+        final uri = await channel.invokeMethod<String>('pickFile');
+        return uri == null ? <String>[] : <String>[uri];
+      });
+    }
     _start();
   }
 
   Future<void> _start() async {
-    final cookieManager = AndroidWebViewCookieManager(
-      const PlatformWebViewCookieManagerCreationParams(),
-    );
+    final cookieManager = WebViewCookieManager();
     await cookieManager.clearCookies();
     await _controller.loadRequest(Uri.parse('$kApiBaseUrl/employee/login'));
   }
@@ -61,9 +65,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_checkingSession || !mounted) return;
     _checkingSession = true;
     try {
-      final cookies = await AndroidWebViewCookieManager(
-        const PlatformWebViewCookieManagerCreationParams(),
-      ).getCookies(Uri.parse(kApiBaseUrl));
+      final cookies = await WebViewCookieManager().getCookies(domain: Uri.parse(kApiBaseUrl));
       String? token;
       for (final cookie in cookies) {
         if (cookie.name == kSessionCookieName && cookie.value.isNotEmpty) {

@@ -7,6 +7,7 @@ import { IMAGE_POLICY } from '../services/employeePhotos.js';
 import { toUtcIso } from '../utils/time.js';
 import { isTurnstileConfigured } from '../turnstile.js';
 import { recordSystemLog } from '../logger.js';
+import { requirePermission } from '../middleware/auth.js';
 
 const asyncHandler = (handler) => (req, res, next) => {
   Promise.resolve(handler(req, res, next)).catch(next);
@@ -164,7 +165,7 @@ export function createAdminRouter(database = pool, {
   const limitMutations = mutationLimiter || ((req, res, next) => next());
   const limitExports = exportLimiter || ((req, res, next) => next());
 
-  router.get('/settings', asyncHandler(async (req, res) => {
+  router.get('/settings', requirePermission('settings:read'), asyncHandler(async (req, res) => {
     const settings = await getSettings(database);
     res.json({
       data: {
@@ -178,7 +179,7 @@ export function createAdminRouter(database = pool, {
     });
   }));
 
-  router.put('/settings', limitMutations, verifyTurnstile, asyncHandler(async (req, res) => {
+  router.put('/settings', limitMutations, verifyTurnstile, requirePermission('settings:write'), asyncHandler(async (req, res) => {
     const { errors, value } = validateSettings(req.body);
     if (Object.keys(errors).length > 0) {
       return res.status(400).json({ error: 'Validation failed.', errors });
@@ -210,7 +211,7 @@ export function createAdminRouter(database = pool, {
     res.json({ data: settings });
   }));
 
-  router.post('/email/test', limitMutations, verifyTurnstile, asyncHandler(async (req, res) => {
+  router.post('/email/test', limitMutations, verifyTurnstile, requirePermission('settings:write'), asyncHandler(async (req, res) => {
     const to = String(req.body?.to || '').trim().toLowerCase();
     if (!EMAIL_PATTERN.test(to) || to.length > 255) {
       return res.status(400).json({
@@ -247,7 +248,7 @@ export function createAdminRouter(database = pool, {
     res.json({ data: { sent: true, to } });
   }));
 
-  router.get('/logs', limitExports, asyncHandler(async (req, res) => {
+  router.get('/logs', limitExports, requirePermission('system:export'), asyncHandler(async (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 200);
     const level = String(req.query.level || '').trim();
     const conditions = [];
@@ -270,7 +271,7 @@ export function createAdminRouter(database = pool, {
     res.json({ data: rows.map(serializeLog) });
   }));
 
-  router.get('/backup', limitExports, asyncHandler(async (req, res) => {
+  router.get('/backup', limitExports, requirePermission('system:export'), asyncHandler(async (req, res) => {
     const dataset = String(req.query.dataset || 'all');
     const format = String(req.query.format || 'json').toLowerCase();
 

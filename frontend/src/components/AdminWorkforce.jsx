@@ -29,7 +29,7 @@ function GeoTag({ punch, label }) {
   );
 }
 
-export default function AdminWorkforce({ initialTab = 'attendance' }) {
+export default function AdminWorkforce({ initialTab = 'attendance', canApprove = true }) {
   const [tab, setTab] = useState(initialTab);
   const [date, setDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [attendance, setAttendance] = useState([]);
@@ -115,7 +115,7 @@ export default function AdminWorkforce({ initialTab = 'attendance' }) {
         ) : leaves.length === 0 ? (
           <div className="empty-state"><Icon name="calendar" size={30} /><h3>No leave requests found</h3><p>Try another status filter.</p></div>
         ) : (
-          <div className="table-scroll"><table className="portal-table"><thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead><tbody>{leaves.map((leave) => <tr key={leave.id}><td><strong>{leave.employeeName}</strong><small>{leave.employeeEmail}</small></td><td>{LEAVE_LABELS[leave.leaveType] || leave.leaveType}</td><td>{formatDate(leave.startDate)} – {formatDate(leave.endDate)}</td><td>{leave.dayCount}</td><td className="reason-cell">{leave.reason}{leave.decisionComment && <small>{leave.decisionComment}</small>}</td><td><span className={`status-badge status-${leave.status}`}>{leave.status}</span></td><td>{leave.status === 'pending' && <div className="table-actions"><button type="button" className="button button-primary button-small" disabled={Boolean(action)} onClick={() => decideLeave(leave, 'approved')}>Approve</button><button type="button" className="button button-secondary button-small" disabled={Boolean(action)} onClick={() => decideLeave(leave, 'rejected')}>Reject</button></div>}</td></tr>)}</tbody></table></div>
+          <div className="table-scroll"><table className="portal-table"><thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead><tbody>{leaves.map((leave) => <tr key={leave.id}><td><strong>{leave.employeeName}</strong><small>{leave.employeeEmail}</small></td><td>{LEAVE_LABELS[leave.leaveType] || leave.leaveType}</td><td>{formatDate(leave.startDate)} – {formatDate(leave.endDate)}</td><td>{leave.dayCount}</td><td className="reason-cell">{leave.reason}{leave.decisionComment && <small>{leave.decisionComment}</small>}</td><td><span className={`status-badge status-${leave.status}`}>{leave.status}</span></td><td>{leave.status === 'pending' && (canApprove ? <div className="table-actions"><button type="button" className="button button-primary button-small" disabled={Boolean(action)} onClick={() => decideLeave(leave, 'approved')}>Approve</button><button type="button" className="button button-secondary button-small" disabled={Boolean(action)} onClick={() => decideLeave(leave, 'rejected')}>Reject</button></div> : <span className="read-only-note"><Icon name="lock" size={14} />Read-only</span>)}</td></tr>)}</tbody></table></div>
         )}
 
         {tab === 'leave' && <footer className="directory-footer"><p>{pagination.total} leave requests</p><Pagination pagination={pagination} page={page} limit={25} onPageChange={setPage} disabled={isLoading} label="Leave request pages" /></footer>}

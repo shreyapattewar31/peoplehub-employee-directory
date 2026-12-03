@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { pool } from '../db.js';
 import { auditedTransaction } from '../audit.js';
 import { validateLogin, validateRegistration } from '../authValidation.js';
+import { isStaff } from '../permissions.js';
 import {
   createSession,
   destroySession,
@@ -137,11 +138,11 @@ export function createAuthRouter(database = pool, authMiddleware, {
       return res.status(401).json({ error: 'Email or password is incorrect.' });
     }
 
-    if ((portal === 'admin' && user.role !== 'admin') || (portal === 'employee' && user.role === 'admin')) {
+    if ((portal === 'admin' && !isStaff(user.role)) || (portal === 'employee' && isStaff(user.role))) {
       return res.status(403).json({
         error: portal === 'admin'
           ? 'Use the employee sign-in page for this account.'
-          : 'Use the administrator sign-in page for this account.',
+          : 'Use the staff sign-in page for this account.',
         code: 'WRONG_PORTAL',
       });
     }

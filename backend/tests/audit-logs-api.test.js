@@ -68,7 +68,7 @@ test('audit log rejects non-admin accounts', async () => {
     const response = await fetch(`${baseUrl}/api/audit-logs`);
 
     assert.equal(response.status, 403);
-    assert.match((await response.json()).error, /Administrator access/);
+    assert.match((await response.json()).error, /permission/i);
     assert.equal(database.calls.length, 0);
   }, member);
 });

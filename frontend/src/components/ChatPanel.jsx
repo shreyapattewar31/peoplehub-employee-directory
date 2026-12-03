@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDateTime } from '../utils/format.js';
+import { roleLabel } from '../roles.js';
+import Icon from './Icon.jsx';
 
-export default function ChatPanel({ title, emptyHint, loadMessages, sendMessage }) {
+export default function ChatPanel({ title, emptyHint, loadMessages, sendMessage, canSend = true }) {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -65,28 +67,32 @@ export default function ChatPanel({ title, emptyHint, loadMessages, sendMessage 
             }}
           >
             <strong style={{ display: 'block', fontSize: 12 }}>
-              {message.mine ? 'You' : message.senderRole === 'admin' ? 'Administrator' : 'Employee'}
+              {message.mine ? 'You' : message.senderRole === 'user' ? 'Employee' : roleLabel(message.senderRole)}
             </strong>
             <span style={{ whiteSpace: 'pre-wrap' }}>{message.body}</span>
             <small style={{ display: 'block', color: '#6B7280' }}>{formatDateTime(message.createdAt)}</small>
           </div>
         ))}
       </div>
-      <form onSubmit={submit} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-        <div className="auth-field" style={{ flex: 1, marginBottom: 0 }}>
-          <label htmlFor="chat-message-input" className="sr-only">Message</label>
-          <input
-            id="chat-message-input"
-            value={text}
-            maxLength={2000}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="Type a message…"
-          />
-        </div>
-        <button type="submit" className="button button-primary button-small" disabled={sending || !text.trim()}>
-          {sending ? 'Sending…' : 'Send'}
-        </button>
-      </form>
+      {canSend ? (
+        <form onSubmit={submit} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+          <div className="auth-field" style={{ flex: 1, marginBottom: 0 }}>
+            <label htmlFor="chat-message-input" className="sr-only">Message</label>
+            <input
+              id="chat-message-input"
+              value={text}
+              maxLength={2000}
+              onChange={(event) => setText(event.target.value)}
+              placeholder="Type a message…"
+            />
+          </div>
+          <button type="submit" className="button button-primary button-small" disabled={sending || !text.trim()}>
+            {sending ? 'Sending…' : 'Send'}
+          </button>
+        </form>
+      ) : (
+        <p className="read-only-note"><Icon name="lock" size={15} />Your role can read this conversation but cannot send messages.</p>
+      )}
       {error && <p className="field-error" role="alert">{error}</p>}
     </div>
   );

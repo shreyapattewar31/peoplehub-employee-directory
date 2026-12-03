@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { auditedTransaction } from '../audit.js';
 import { cloudinaryDocuments } from '../services/cloudinary.js';
 import { toUtcIso } from '../utils/time.js';
+import { requirePermission } from '../middleware/auth.js';
 
 const DOCUMENT_TYPES = ['aadhaar', 'pan', 'bank_book'];
 const APPLICATION_ID_PATTERN = /^[a-f0-9-]{36}$/i;
@@ -205,7 +206,7 @@ export function createOnboardingReviewRouter(database = pool, {
     }
   }));
 
-  router.post('/applications/:id/documents/:type/verify', asyncHandler(async (req, res) => {
+  router.post('/applications/:id/documents/:type/verify', requirePermission('onboarding:review'), asyncHandler(async (req, res) => {
     const decision = req.body?.decision;
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
 
@@ -266,7 +267,7 @@ export function createOnboardingReviewRouter(database = pool, {
     });
   }));
 
-  router.post('/applications/:id/decision', asyncHandler(async (req, res) => {
+  router.post('/applications/:id/decision', requirePermission('onboarding:review'), asyncHandler(async (req, res) => {
     const decision = req.body?.decision;
     const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim() : '';
 
@@ -373,7 +374,7 @@ export function createOnboardingReviewRouter(database = pool, {
     });
   }));
 
-  router.post('/applications/:id/activation-link', asyncHandler(async (req, res) => {
+  router.post('/applications/:id/activation-link', requirePermission('onboarding:review'), asyncHandler(async (req, res) => {
     if (!APPLICATION_ID_PATTERN.test(req.params.id)) {
       return res.status(404).json({ error: 'Onboarding application not found.' });
     }
