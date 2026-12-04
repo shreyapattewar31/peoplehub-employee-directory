@@ -88,7 +88,7 @@ export function createOnboardingRouter(database = pool, authenticate, {
 } = {}) {
   const router = Router();
 
-  router.get('/config', authenticate, requirePermission('directory:write'), asyncHandler(async (req, res) => {
+  router.get('/config', authenticate, requirePermission('onboarding:approve'), asyncHandler(async (req, res) => {
     const token = await getWebhookToken(database);
     const formUrl = await getFormUrl(database);
     res.json({
@@ -101,7 +101,7 @@ export function createOnboardingRouter(database = pool, authenticate, {
     });
   }));
 
-  router.post('/form-link', mutationLimiter, turnstileMiddleware, authenticate, requirePermission('directory:write'), asyncHandler(async (req, res) => {
+  router.post('/form-link', mutationLimiter, turnstileMiddleware, authenticate, requirePermission('onboarding:approve'), asyncHandler(async (req, res) => {
     const formUrl = normalizeGoogleFormUrl(req.body?.url);
     if (!formUrl) {
       return res.status(400).json({

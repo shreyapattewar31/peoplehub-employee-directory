@@ -58,7 +58,7 @@ test('the role catalog returns built-in defaults when no overrides exist', async
 
     assert.equal(response.status, 200);
     assert.equal(body.data.roles.length, 5);
-    assert.equal(body.data.permissions.length, 13);
+    assert.equal(body.data.permissions.length, 19);
     assert.equal(body.data.roles[0].customized, false);
     assert.deepEqual(body.data.roles[0].permissions, body.data.roles[0].defaultPermissions);
     assert.match(database.calls[0].sql, /FROM role_permissions/);
@@ -78,7 +78,7 @@ test('staff listing returns serialized accounts with permissions', async () => {
     assert.equal(response.status, 200);
     assert.equal(body.data.length, 2);
     assert.equal(body.data[0].roleLabel, 'HR');
-    assert.ok(body.data[0].permissions.includes('directory:write'));
+    assert.ok(body.data[0].permissions.includes('directory:create'));
     assert.match(database.calls[0].sql, /employee_id IS NULL/);
   });
 });

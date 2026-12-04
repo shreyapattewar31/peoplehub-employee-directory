@@ -663,6 +663,22 @@ export const openapiSpec = {
         responses: withErrors(jsonResponse('Updated leave request.', dataSchema('LeaveRequest')), 400, 401, 403, 404, 409, 429),
       }),
     },
+    '/api/admin/workforce/leave/{id}': {
+      parameters: [parameterRef('LeaveId')],
+      delete: operation('Delete a leave request', 'Workforce Administration', {
+        description: 'Requires the leave:delete permission. Permanently removes a leave request in any status and records the deletion in the audit log. Rate limit: 120 mutations per 15 minutes.',
+        security: sessionSecurity,
+        responses: withErrors({ 204: { description: 'Leave request deleted.' } }, 400, 401, 403, 404, 429),
+      }),
+    },
+    '/api/admin/workforce/attendance/{id}': {
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', minimum: 1 } }],
+      delete: operation('Delete an attendance punch', 'Workforce Administration', {
+        description: 'Requires the attendance:manage permission. Permanently removes a punch-in or punch-out record and records the deletion in the audit log. Rate limit: 120 mutations per 15 minutes.',
+        security: sessionSecurity,
+        responses: withErrors({ 204: { description: 'Attendance punch deleted.' } }, 400, 401, 403, 404, 429),
+      }),
+    },
     '/api/admin/workforce/employees/{employeeId}/messages': {
       parameters: [{ name: 'employeeId', in: 'path', required: true, schema: { type: 'integer', minimum: 1 } }],
       get: operation('Read an employee chat thread', 'Workforce Administration', {

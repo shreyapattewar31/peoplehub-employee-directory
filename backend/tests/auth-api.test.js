@@ -334,7 +334,7 @@ test('staff accounts sign in through the admin portal with their permissions', a
     assert.equal(response.status, 200);
     assert.equal(body.data.role, 'hr');
     assert.equal(body.data.roleLabel, 'HR');
-    assert.ok(body.data.permissions.includes('directory:write'));
+    assert.ok(body.data.permissions.includes('directory:create'));
     assert.equal(body.data.permissions.includes('users:manage'), false);
     assert.ok(sessionCookie(response)?.startsWith(`${SESSION_COOKIE_NAME}=`));
   });

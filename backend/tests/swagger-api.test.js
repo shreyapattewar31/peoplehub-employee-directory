@@ -34,13 +34,13 @@ async function withServer(run) {
   }
 }
 
-test('OpenAPI specification covers all 60 PeopleHub API operations', () => {
+test('OpenAPI specification covers all 62 PeopleHub API operations', () => {
   const operations = Object.values(openapiSpec.paths).flatMap((path) => (
     methods.filter((method) => path[method])
   ));
 
   assert.equal(openapiSpec.openapi, '3.0.3');
-  assert.equal(operations.length, 60);
+  assert.equal(operations.length, 62);
   assert.ok(openapiSpec.paths['/api/auth/login']);
   assert.ok(openapiSpec.paths['/api/onboarding/activate']);
   assert.ok(openapiSpec.paths['/api/me/attendance/punch']);
@@ -49,6 +49,8 @@ test('OpenAPI specification covers all 60 PeopleHub API operations', () => {
   assert.ok(openapiSpec.paths['/api/admin/workforce/employees/{employeeId}/messages']);
   assert.ok(openapiSpec.paths['/api/admin/workforce/messages/threads']);
   assert.ok(openapiSpec.paths['/api/admin/workforce/leave/{id}/decision']);
+  assert.ok(openapiSpec.paths['/api/admin/workforce/leave/{id}'].delete);
+  assert.ok(openapiSpec.paths['/api/admin/workforce/attendance/{id}'].delete);
   assert.ok(openapiSpec.paths['/api/admin/users']);
   assert.ok(openapiSpec.paths['/api/admin/users/roles']);
   assert.ok(openapiSpec.paths['/api/admin/users/{id}/role']);

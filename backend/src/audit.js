@@ -19,10 +19,12 @@ export const AUDIT_ACTIONS = [
   'onboarding.activation_link_created',
   'attendance.punched_in',
   'attendance.punched_out',
+  'attendance.punch_deleted',
   'leave.requested',
   'leave.cancelled',
   'leave.approved',
   'leave.rejected',
+  'leave.deleted',
   'email.sent',
   'data.exported',
 ];

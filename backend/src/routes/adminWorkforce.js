@@ -98,7 +98,7 @@ export function createAdminWorkforceRouter(database = pool, {
 } = {}) {
   const router = Router();
 
-  router.get('/attendance', requirePermission('workforce:read'), asyncHandler(async (req, res) => {
+  router.get('/attendance', requirePermission('attendance:read'), asyncHandler(async (req, res) => {
     const range = attendanceRange(req.query);
     if (!range) {
       return res.status(400).json({ error: 'Provide a valid attendance date range of no more than 31 days.' });
@@ -131,7 +131,7 @@ export function createAdminWorkforceRouter(database = pool, {
     res.json({ data: punches, summary: summarizeAttendance(punches), range });
   }));
 
-  router.get('/leave', requirePermission('workforce:read'), asyncHandler(async (req, res) => {
+  router.get('/leave', requirePermission('leave:read'), asyncHandler(async (req, res) => {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const pageSize = Math.min(100, Math.max(1, Number.parseInt(req.query.pageSize, 10) || 25));
     const status = LEAVE_STATUSES.has(req.query.status) ? req.query.status : '';
@@ -176,7 +176,7 @@ export function createAdminWorkforceRouter(database = pool, {
     });
   }));
 
-  router.post('/leave/:id/decision', mutationLimiter, requirePermission('workforce:approve'), asyncHandler(async (req, res) => {
+  router.post('/leave/:id/decision', mutationLimiter, requirePermission('leave:approve'), asyncHandler(async (req, res) => {
     const id = validateId(req.params.id);
     const decision = req.body?.decision;
     const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim() : '';
@@ -265,6 +265,97 @@ export function createAdminWorkforceRouter(database = pool, {
     }
 
     res.json({ data: serializeLeave(leave) });
+  }));
+
+  router.delete('/leave/:id', mutationLimiter, requirePermission('leave:delete'), asyncHandler(async (req, res) => {
+    const id = validateId(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid leave request ID.' });
+    }
+
+    await auditedTransaction(
+      database,
+      req.user,
+      (result) => ({
+        action: 'leave.deleted',
+        entityType: 'leave',
+        entityId: result.employee_id,
+        summary: `Deleted leave request ${id} (${result.leave_type}, ${result.start_date} to ${result.end_date}) for ${result.employee_name}.`,
+        details: {
+          leaveRequestId: id,
+          leaveType: result.leave_type,
+          startDate: result.start_date,
+          endDate: result.end_date,
+          status: result.status,
+        },
+        ipAddress: req.ip,
+      }),
+      async (connection) => {
+        const [rows] = await connection.query(
+          `SELECT l.id, l.employee_id, l.leave_type, l.start_date, l.end_date, l.status,
+                  e.name AS employee_name
+           FROM leave_requests l
+           INNER JOIN employees e ON e.id = l.employee_id
+           WHERE l.id = ?
+           FOR UPDATE`,
+          [id],
+        );
+        if (!rows[0]) {
+          const error = new Error('Leave request not found.');
+          error.status = 404;
+          throw error;
+        }
+        await connection.query('DELETE FROM leave_requests WHERE id = ?', [id]);
+        return rows[0];
+      },
+    );
+
+    return res.status(204).end();
+  }));
+
+  router.delete('/attendance/:id', mutationLimiter, requirePermission('attendance:manage'), asyncHandler(async (req, res) => {
+    const id = validateId(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid attendance punch ID.' });
+    }
+
+    await auditedTransaction(
+      database,
+      req.user,
+      (result) => ({
+        action: 'attendance.punch_deleted',
+        entityType: 'attendance',
+        entityId: result.employee_id,
+        summary: `Deleted punch-${result.punch_type} record ${id} for ${result.employee_name} on ${result.work_date}.`,
+        details: {
+          punchId: id,
+          punchType: result.punch_type,
+          workDate: result.work_date,
+          occurredAt: toUtcIso(result.occurred_at),
+        },
+        ipAddress: req.ip,
+      }),
+      async (connection) => {
+        const [rows] = await connection.query(
+          `SELECT p.id, p.employee_id, p.punch_type, p.occurred_at, p.work_date,
+                  e.name AS employee_name
+           FROM attendance_punches p
+           INNER JOIN employees e ON e.id = p.employee_id
+           WHERE p.id = ?
+           FOR UPDATE`,
+          [id],
+        );
+        if (!rows[0]) {
+          const error = new Error('Attendance punch not found.');
+          error.status = 404;
+          throw error;
+        }
+        await connection.query('DELETE FROM attendance_punches WHERE id = ?', [id]);
+        return rows[0];
+      },
+    );
+
+    return res.status(204).end();
   }));
 
   router.get('/messages/threads', requirePermission('chat:read'), asyncHandler(async (req, res) => {

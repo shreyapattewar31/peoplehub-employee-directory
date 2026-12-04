@@ -259,6 +259,14 @@ export function decideLeaveRequest(id, decision) {
   });
 }
 
+export function deleteLeaveRequest(id) {
+  return request(`/admin/workforce/leave/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function deleteAttendancePunch(id) {
+  return request(`/admin/workforce/attendance/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 export function getRoleCatalog(options) {
   return request('/admin/users/roles', options);
 }

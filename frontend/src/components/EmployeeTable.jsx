@@ -17,32 +17,37 @@ function EmployeeAvatar({ employee }) {
   );
 }
 
-function EmployeeActions({ employee, onEdit, onDelete }) {
+function EmployeeActions({ employee, onEdit, onDelete, canEdit = true, canDelete = true }) {
   return (
     <div className="row-actions">
-      <button
-        type="button"
-        className="button button-icon button-ghost"
-        onClick={() => onEdit(employee)}
-        aria-label={`Edit ${employee.name}`}
-        title="Edit employee"
-      >
-        <Icon name="edit" size={17} />
-      </button>
-      <button
-        type="button"
-        className="button button-icon button-ghost button-delete"
-        onClick={() => onDelete(employee)}
-        aria-label={`Delete ${employee.name}`}
-        title="Delete employee"
-      >
-        <Icon name="trash" size={17} />
-      </button>
+      {canEdit && (
+        <button
+          type="button"
+          className="button button-icon button-ghost"
+          onClick={() => onEdit(employee)}
+          aria-label={`Edit ${employee.name}`}
+          title="Edit employee"
+        >
+          <Icon name="edit" size={17} />
+        </button>
+      )}
+      {canDelete && (
+        <button
+          type="button"
+          className="button button-icon button-ghost button-delete"
+          onClick={() => onDelete(employee)}
+          aria-label={`Delete ${employee.name}`}
+          title="Delete employee"
+        >
+          <Icon name="trash" size={17} />
+        </button>
+      )}
     </div>
   );
 }
 
-export default function EmployeeTable({ employees, onEdit, onDelete, canManage = true }) {
+export default function EmployeeTable({ employees, onEdit, onDelete, canEdit = true, canDelete = true }) {
+  const canManage = canEdit || canDelete;
   return (
     <>
       <div className="table-scroll desktop-table">
@@ -86,7 +91,7 @@ export default function EmployeeTable({ employees, onEdit, onDelete, canManage =
                 <td className="created-cell">{formatDateTime(employee.created_at)}</td>
                 {canManage && (
                   <td>
-                    <EmployeeActions employee={employee} onEdit={onEdit} onDelete={onDelete} />
+                    <EmployeeActions employee={employee} onEdit={onEdit} onDelete={onDelete} canEdit={canEdit} canDelete={canDelete} />
                   </td>
                 )}
               </tr>
@@ -108,7 +113,7 @@ export default function EmployeeTable({ employees, onEdit, onDelete, canManage =
                   <span>Employee #{employee.id}</span>
                 </div>
               </div>
-              {canManage && <EmployeeActions employee={employee} onEdit={onEdit} onDelete={onDelete} />}
+              {canManage && <EmployeeActions employee={employee} onEdit={onEdit} onDelete={onDelete} canEdit={canEdit} canDelete={canDelete} />}
             </header>
             <dl className="employee-card-details">
               <div>

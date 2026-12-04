@@ -84,12 +84,20 @@ export default function App() {
 }
 
 function EmployeeDirectory({ user, onLogout }) {
-  const canWriteDirectory = can(user, 'directory:write');
+  const canCreateEmployee = can(user, 'directory:create');
+  const canUpdateEmployee = can(user, 'directory:update');
+  const canDeleteEmployee = can(user, 'directory:delete');
+  const canManageDirectory = canCreateEmployee || canUpdateEmployee || canDeleteEmployee;
   const canReadAudit = can(user, 'audit:read');
   const canReadOnboarding = can(user, 'onboarding:read');
-  const canReviewOnboarding = can(user, 'onboarding:review');
-  const canReadWorkforce = can(user, 'workforce:read');
-  const canApproveWorkforce = can(user, 'workforce:approve');
+  const canVerifyOnboarding = can(user, 'onboarding:verify');
+  const canApproveOnboarding = can(user, 'onboarding:approve');
+  const canReviewOnboarding = canVerifyOnboarding || canApproveOnboarding;
+  const canReadAttendance = can(user, 'attendance:read');
+  const canReadLeave = can(user, 'leave:read');
+  const canApproveLeave = can(user, 'leave:approve');
+  const canDeleteLeave = can(user, 'leave:delete');
+  const canManageAttendance = can(user, 'attendance:manage');
   const canReadSettings = can(user, 'settings:read');
   const canWriteSettings = can(user, 'settings:write');
   const canExport = can(user, 'system:export');
@@ -351,7 +359,7 @@ function EmployeeDirectory({ user, onLogout }) {
                 </span>
               </button>
             )}
-            {canReadWorkforce && (
+            {canReadAttendance && (
               <button
                 type="button"
                 className={`nav-item ${activeView === 'attendance' ? 'nav-item-active' : ''}`}
@@ -364,7 +372,7 @@ function EmployeeDirectory({ user, onLogout }) {
                 </span>
               </button>
             )}
-            {canReadWorkforce && (
+            {canReadLeave && (
               <button
                 type="button"
                 className={`nav-item ${activeView === 'leave' ? 'nav-item-active' : ''}`}
@@ -522,7 +530,7 @@ function EmployeeDirectory({ user, onLogout }) {
                 <h1>{activeView === 'attendance' ? 'Attendance' : 'Leave Requests'}</h1>
                 <p className="page-description">{activeView === 'attendance' ? 'Review employee punch-in and punch-out records.' : 'Approve or reject employee leave applications.'}</p>
               </div>
-              <span className="role-badge"><Icon name="shield" size={15} />{canApproveWorkforce ? 'Full access' : 'Read-only'}</span>
+              <span className="role-badge"><Icon name="shield" size={15} />{canApproveLeave || canDeleteLeave || canManageAttendance ? 'Full access' : 'Read-only'}</span>
             </section>
           ) : (
             <section className="page-header">
@@ -530,25 +538,29 @@ function EmployeeDirectory({ user, onLogout }) {
                 <p className="eyebrow">People operations</p>
                 <h1>Employee Directory</h1>
                 <p className="page-description">
-                  {canWriteDirectory
+                  {canManageDirectory
                     ? 'Manage, search, and update employee records in one place.'
                     : 'Search and browse employee records. Your role has read-only access to the directory.'}
                 </p>
               </div>
-              {canWriteDirectory && (
+              {(canApproveOnboarding || canCreateEmployee) && (
                 <div className="page-header-actions">
-                  <button
-                    type="button"
-                    className="button button-secondary button-add"
-                    onClick={() => setIsOnboardingOpen(true)}
-                  >
-                    <Icon name="form" size={18} />
-                    Import Google Form
-                  </button>
-                  <button type="button" className="button button-primary button-add" onClick={openCreateForm}>
-                    <Icon name="plus" size={19} />
-                    Add employee
-                  </button>
+                  {canApproveOnboarding && (
+                    <button
+                      type="button"
+                      className="button button-secondary button-add"
+                      onClick={() => setIsOnboardingOpen(true)}
+                    >
+                      <Icon name="form" size={18} />
+                      Import Google Form
+                    </button>
+                  )}
+                  {canCreateEmployee && (
+                    <button type="button" className="button button-primary button-add" onClick={openCreateForm}>
+                      <Icon name="plus" size={19} />
+                      Add employee
+                    </button>
+                  )}
                 </div>
               )}
             </section>
@@ -684,7 +696,7 @@ function EmployeeDirectory({ user, onLogout }) {
             {isLoading && <div className="loading-progress" aria-label="Refreshing employee records" />}
 
             {isLoading && employees.length === 0 ? (
-              <EmployeeTableSkeleton canManage={canWriteDirectory} />
+              <EmployeeTableSkeleton canManage={canManageDirectory} />
             ) : listError && employees.length === 0 ? (
               <div className="empty-state">
                 <span className="empty-icon"><Icon name="alert" size={28} /></span>
@@ -707,7 +719,7 @@ function EmployeeDirectory({ user, onLogout }) {
                     <Icon name="x" size={17} />
                     Clear filters
                   </button>
-                ) : canWriteDirectory ? (
+                ) : canCreateEmployee ? (
                   <button type="button" className="button button-primary" onClick={openCreateForm}>
                     <Icon name="plus" size={17} />
                     Add first employee
@@ -722,13 +734,14 @@ function EmployeeDirectory({ user, onLogout }) {
                   employees={employees}
                   onEdit={openEditForm}
                   onDelete={setDeleteTarget}
-                  canManage={canWriteDirectory}
+                  canEdit={canUpdateEmployee}
+                  canDelete={canDeleteEmployee}
                 />
               </div>
             )}
 
             <footer className="directory-footer">
-              <p>{hasFilters ? 'Filters are applied to these results.' : canWriteDirectory ? 'All employee records' : 'Read-only employee directory'}</p>
+              <p>{hasFilters ? 'Filters are applied to these results.' : canManageDirectory ? 'All employee records' : 'Read-only employee directory'}</p>
               <Pagination
                 pagination={pagination}
                 page={page}
@@ -744,8 +757,17 @@ function EmployeeDirectory({ user, onLogout }) {
           )}
 
           {activeView === 'activity' && canReadAudit && <ActivityLog />}
-          {activeView === 'onboarding' && canReadOnboarding && <OnboardingReview canReview={canReviewOnboarding} />}
-          {(activeView === 'attendance' || activeView === 'leave') && canReadWorkforce && <AdminWorkforce initialTab={activeView} canApprove={canApproveWorkforce} />}
+          {activeView === 'onboarding' && canReadOnboarding && <OnboardingReview canVerify={canVerifyOnboarding} canApprove={canApproveOnboarding} />}
+          {((activeView === 'attendance' && canReadAttendance) || (activeView === 'leave' && canReadLeave)) && (
+            <AdminWorkforce
+              initialTab={activeView}
+              canReadAttendance={canReadAttendance}
+              canReadLeave={canReadLeave}
+              canApprove={canApproveLeave}
+              canDeleteLeave={canDeleteLeave}
+              canManageAttendance={canManageAttendance}
+            />
+          )}
           {activeView === 'team' && canManageUsers && <TeamAccess currentUserId={user.id} onNotify={addToast} />}
           {activeView === 'messages' && canReadChat && (
             <MessagesInbox threads={chatThreads} canWrite={canWriteChat} onRefreshThreads={refreshChatThreads} />
@@ -756,7 +778,7 @@ function EmployeeDirectory({ user, onLogout }) {
         </main>
       </div>
 
-      {canWriteDirectory && formState && (
+      {(canCreateEmployee || canUpdateEmployee) && formState && (
         <EmployeeForm
           key={formState.employee?.id || 'new'}
           employee={formState.employee}
@@ -768,7 +790,7 @@ function EmployeeDirectory({ user, onLogout }) {
         />
       )}
 
-      {canWriteDirectory && deleteTarget && (
+      {canDeleteEmployee && deleteTarget && (
         <DeleteEmployeeModal
           employee={deleteTarget}
           onClose={closeDeleteModal}
@@ -776,7 +798,7 @@ function EmployeeDirectory({ user, onLogout }) {
         />
       )}
 
-      {canWriteDirectory && isOnboardingOpen && (
+      {canApproveOnboarding && isOnboardingOpen && (
         <OnboardingModal onClose={closeOnboardingModal} />
       )}
 
