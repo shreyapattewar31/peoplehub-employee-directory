@@ -327,7 +327,17 @@ export default function AuthPage({ initialMode = 'login', portal = 'admin' }) {
                   </button>
                 </p>
               )}
-              {isEmployee && <p className="auth-switch"><a href="/">New employee? Complete onboarding</a></p>}
+              {isEmployee && (
+                <div className="auth-switch-actions">
+                  <a className="button button-secondary" href="/login">Staff sign in</a>
+                  <a className="button button-secondary" href="/">Complete onboarding</a>
+                </div>
+              )}
+              {!isEmployee && (
+                <div className="auth-switch-actions">
+                  <a className="button button-secondary" href="/employee/login">Employee sign in</a>
+                </div>
+              )}
           </>
         </div>
       </main>

@@ -26,6 +26,8 @@ class ApiClient {
 
   bool get hasSession => _sessionToken != null && _sessionToken!.isNotEmpty;
 
+  String? get sessionToken => _sessionToken;
+
   Future<void> loadSession() async {
     final prefs = await SharedPreferences.getInstance();
     _sessionToken = prefs.getString(_sessionStorageKey);

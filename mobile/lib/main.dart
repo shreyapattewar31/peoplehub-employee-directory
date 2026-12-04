@@ -4,6 +4,7 @@ import 'api.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
 import 'push.dart';
+import 'staff_screen.dart';
 
 void main() {
   runApp(const PeopleHubApp());
@@ -20,6 +21,7 @@ class _PeopleHubAppState extends State<PeopleHubApp> {
   final ApiClient _api = ApiClient();
   bool _ready = false;
   bool _signedIn = false;
+  bool _staff = false;
 
   @override
   void initState() {
@@ -31,8 +33,9 @@ class _PeopleHubAppState extends State<PeopleHubApp> {
     await _api.loadSession();
     if (_api.hasSession) {
       try {
-        await _api.account();
+        final account = await _api.account();
         _signedIn = true;
+        _staff = account['employeeId'] == null;
       } on ApiException {
         await _api.clearSession();
       }
@@ -43,14 +46,22 @@ class _PeopleHubAppState extends State<PeopleHubApp> {
     }
   }
 
-  void _handleSignedIn() {
-    setState(() => _signedIn = true);
+  void _handleSignedIn(Map<String, dynamic> account) {
+    setState(() {
+      _signedIn = true;
+      _staff = account['employeeId'] == null;
+    });
     initPush(_api);
   }
 
   Future<void> _handleSignedOut() async {
     await stopPush(_api);
-    if (mounted) setState(() => _signedIn = false);
+    if (mounted) {
+      setState(() {
+        _signedIn = false;
+        _staff = false;
+      });
+    }
   }
 
   @override
@@ -66,10 +77,15 @@ class _PeopleHubAppState extends State<PeopleHubApp> {
       home: !_ready
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : _signedIn
-              ? HomeScreen(
-                  api: _api,
-                  onSignedOut: _handleSignedOut,
-                )
+              ? _staff
+                  ? StaffScreen(
+                      api: _api,
+                      onSignedOut: _handleSignedOut,
+                    )
+                  : HomeScreen(
+                      api: _api,
+                      onSignedOut: _handleSignedOut,
+                    )
               : LoginScreen(
                   api: _api,
                   onSignedIn: _handleSignedIn,

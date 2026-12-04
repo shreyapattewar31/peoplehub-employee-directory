@@ -2877,6 +2877,17 @@ tbody tr:hover {
   text-decoration: underline;
 }
 
+.auth-switch-actions {
+  margin-top: 22px;
+  display: flex;
+  gap: 12px;
+}
+
+.auth-switch-actions .button {
+  flex: 1;
+  min-height: 44px;
+}
+
 @media (max-width: 960px) {
   .auth-page {
     grid-template-columns: 1fr;
@@ -3810,10 +3821,6 @@ tbody tr:hover {
   box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.09);
 }
 
-.onboarding-profile-form .auth-submit {
-  margin-top: 8px;
-}
-
 .onboarding-loading {
   min-height: 220px;
   display: flex;
@@ -4397,6 +4404,7 @@ tbody tr:hover {
   }
 
   .onboarding-actions,
+  .auth-switch-actions,
   .attendance-actions {
     align-items: stretch;
     flex-direction: column;

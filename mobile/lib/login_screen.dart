@@ -11,7 +11,7 @@ class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.api, required this.onSignedIn});
 
   final ApiClient api;
-  final VoidCallback onSignedIn;
+  final void Function(Map<String, dynamic> account) onSignedIn;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -77,14 +77,15 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
       await widget.api.saveSession(token);
+      Map<String, dynamic> account;
       try {
-        await widget.api.account();
+        account = await widget.api.account();
       } on ApiException {
         await widget.api.clearSession();
         if (mounted) setState(() => _loading = false);
         return;
       }
-      if (mounted) widget.onSignedIn();
+      if (mounted) widget.onSignedIn(account);
     } finally {
       _checkingSession = false;
     }

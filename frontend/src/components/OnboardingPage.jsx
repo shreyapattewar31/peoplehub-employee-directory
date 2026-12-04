@@ -294,10 +294,13 @@ export default function OnboardingPage({ completed = false }) {
                     </div>
                   </div>
                   <div className="member-notice"><Icon name="shield" size={18} /><span>Your administrator adds department, designation, and joining date after approving your documents.</span></div>
-                  <button type="submit" className="button button-primary auth-submit" disabled={isSubmitting}>
-                    {isSubmitting ? <span className="spinner" aria-hidden="true" /> : <Icon name="arrowRight" size={18} />}
-                    {isSubmitting ? 'Saving profile…' : 'Continue to documents'}
-                  </button>
+                  <div className="onboarding-actions">
+                    <a className="button button-secondary" href="/employee/login">Back</a>
+                    <button type="submit" className="button button-primary" disabled={isSubmitting}>
+                      {isSubmitting ? <span className="spinner" aria-hidden="true" /> : <Icon name="arrowRight" size={18} />}
+                      {isSubmitting ? 'Saving profile…' : 'Continue to documents'}
+                    </button>
+                  </div>
                 </form>
               )}
 
