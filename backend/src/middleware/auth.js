@@ -5,7 +5,8 @@ import {
   SESSION_COOKIE_NAME,
   sessionCookieOptions,
 } from '../auth.js';
-import { hasPermission } from '../permissions.js';
+import { permissionsForRole } from '../permissions.js';
+import { effectivePermissions } from '../rolePermissions.js';
 
 export function createAuthMiddleware(database = pool) {
   return async (req, res, next) => {
@@ -30,6 +31,7 @@ export function createAuthMiddleware(database = pool) {
         });
       }
 
+      user.permissions = await effectivePermissions(database, user.role);
       req.user = user;
       return next();
     } catch (error) {
@@ -40,7 +42,11 @@ export function createAuthMiddleware(database = pool) {
 
 export function requirePermission(...permissions) {
   return (req, res, next) => {
-    if (!hasPermission(req.user?.role, ...permissions)) {
+    const granted = Array.isArray(req.user?.permissions)
+      ? req.user.permissions
+      : permissionsForRole(req.user?.role);
+
+    if (!permissions.every((permission) => granted.includes(permission))) {
       return res.status(403).json({
         error: 'You do not have permission to perform this action.',
         code: 'FORBIDDEN',

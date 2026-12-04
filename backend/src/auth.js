@@ -14,7 +14,7 @@ export const sessionCookieOptions = {
   path: '/',
 };
 
-export function serializeUser(user) {
+export function serializeUser(user, permissions) {
   const role = user.role || 'user';
   return {
     id: user.id,
@@ -22,7 +22,7 @@ export function serializeUser(user) {
     email: user.email,
     role,
     roleLabel: ROLE_LABELS[role] || ROLE_LABELS.user,
-    permissions: permissionsForRole(role),
+    permissions: permissions ?? user.permissions ?? permissionsForRole(role),
     status: user.status || 'active',
     employeeId: user.employee_id ?? null,
     created_at: toUtcIso(user.created_at),

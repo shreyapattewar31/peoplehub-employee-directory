@@ -34,13 +34,13 @@ async function withServer(run) {
   }
 }
 
-test('OpenAPI specification covers all 58 PeopleHub API operations', () => {
+test('OpenAPI specification covers all 60 PeopleHub API operations', () => {
   const operations = Object.values(openapiSpec.paths).flatMap((path) => (
     methods.filter((method) => path[method])
   ));
 
   assert.equal(openapiSpec.openapi, '3.0.3');
-  assert.equal(operations.length, 58);
+  assert.equal(operations.length, 60);
   assert.ok(openapiSpec.paths['/api/auth/login']);
   assert.ok(openapiSpec.paths['/api/onboarding/activate']);
   assert.ok(openapiSpec.paths['/api/me/attendance/punch']);
@@ -52,6 +52,8 @@ test('OpenAPI specification covers all 58 PeopleHub API operations', () => {
   assert.ok(openapiSpec.paths['/api/admin/users']);
   assert.ok(openapiSpec.paths['/api/admin/users/roles']);
   assert.ok(openapiSpec.paths['/api/admin/users/{id}/role']);
+  assert.ok(openapiSpec.paths['/api/admin/users/roles/{role}/permissions'].put);
+  assert.ok(openapiSpec.paths['/api/admin/users/roles/{role}/permissions'].delete);
   assert.deepEqual(openapiSpec.paths['/api/employees'].get.security, [{ sessionCookie: [] }]);
   assert.equal(openapiSpec.components.securitySchemes.sessionCookie.name, 'peoplehub_session');
 });

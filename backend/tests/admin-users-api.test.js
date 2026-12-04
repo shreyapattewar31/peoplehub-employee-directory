@@ -49,8 +49,8 @@ const staffRow = {
   updated_at: '2026-12-03 10:00:00',
 };
 
-test('the role catalog is available to administrators without database work', async () => {
-  const database = createMockDatabase([]);
+test('the role catalog returns built-in defaults when no overrides exist', async () => {
+  const database = createMockDatabase([[[]]]);
 
   await withServer(database, async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/admin/users/roles`);
@@ -59,12 +59,17 @@ test('the role catalog is available to administrators without database work', as
     assert.equal(response.status, 200);
     assert.equal(body.data.roles.length, 5);
     assert.equal(body.data.permissions.length, 13);
-    assert.equal(database.calls.length, 0);
+    assert.equal(body.data.roles[0].customized, false);
+    assert.deepEqual(body.data.roles[0].permissions, body.data.roles[0].defaultPermissions);
+    assert.match(database.calls[0].sql, /FROM role_permissions/);
   });
 });
 
 test('staff listing returns serialized accounts with permissions', async () => {
-  const database = createMockDatabase([[[staffRow, { ...staffRow, id: 6, role: 'assistant', name: 'Avery Assistant' }]]]);
+  const database = createMockDatabase([
+    [[staffRow, { ...staffRow, id: 6, role: 'assistant', name: 'Avery Assistant' }]],
+    [[]],
+  ]);
 
   await withServer(database, async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/admin/users`);
@@ -84,6 +89,7 @@ test('creating a staff account validates the role and audits the creation', asyn
     [{ insertId: 5 }],
     [[staffRow]],
     [{}],
+    [[]],
   ]);
 
   await withServer(database, async (baseUrl) => {
@@ -139,6 +145,7 @@ test('changing a staff role updates the account and records the previous role', 
     [{}],
     [[staffRow]],
     [{}],
+    [[]],
   ]);
 
   await withServer(database, async (baseUrl) => {

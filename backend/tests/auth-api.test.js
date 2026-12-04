@@ -90,6 +90,7 @@ test('registration hashes the password and creates an HttpOnly session', async (
     [{}],
     [{ affectedRows: 0 }],
     [{}],
+    [[]],
   ]);
 
   await withServer(database, async (baseUrl) => {
@@ -199,6 +200,7 @@ test('login creates a session for valid credentials', async () => {
     [{}],
     [{ affectedRows: 0 }],
     [{}],
+    [[]],
   ]);
 
   await withServer(database, async (baseUrl) => {
@@ -286,6 +288,7 @@ test('active employees can sign in through the employee portal', async () => {
     [{}],
     [{ affectedRows: 0 }],
     [{}],
+    [[]],
   ]);
 
   await withServer(database, async (baseUrl) => {
@@ -317,6 +320,7 @@ test('staff accounts sign in through the admin portal with their permissions', a
     [{}],
     [{ affectedRows: 0 }],
     [{}],
+    [[]],
   ]);
 
   await withServer(database, async (baseUrl) => {
@@ -403,6 +407,7 @@ test('current user is returned for a valid session cookie', async () => {
       created_at: '2026-11-26 10:00:00',
       expires_at: '2026-12-03 10:00:00',
     }]],
+    [[]],
   ]);
 
   await withServer(database, async (baseUrl) => {

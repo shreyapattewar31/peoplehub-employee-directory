@@ -2,6 +2,8 @@ export const AUDIT_ACTIONS = [
   'account.registered',
   'account.created',
   'account.role_updated',
+  'role.permissions_updated',
+  'role.permissions_reset',
   'auth.login',
   'auth.logout',
   'employee.created',

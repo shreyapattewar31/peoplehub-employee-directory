@@ -3,6 +3,7 @@ import { pool } from '../db.js';
 import { auditedTransaction } from '../audit.js';
 import { validateLogin, validateRegistration } from '../authValidation.js';
 import { isStaff } from '../permissions.js';
+import { effectivePermissions } from '../rolePermissions.js';
 import {
   createSession,
   destroySession,
@@ -113,7 +114,9 @@ export function createAuthRouter(database = pool, authMiddleware, {
       throw error;
     }
 
-    return res.status(201).json({ data: serializeUser(account) });
+    return res.status(201).json({
+      data: serializeUser(account, await effectivePermissions(database, account.role)),
+    });
   }));
 
   router.post('/login', authLimiter, turnstileMiddleware, asyncHandler(async (req, res) => {
@@ -174,7 +177,9 @@ export function createAuthRouter(database = pool, authMiddleware, {
       maxAge: SESSION_MAX_AGE_MS,
     });
 
-    return res.json({ data: serializeUser(user) });
+    return res.json({
+      data: serializeUser(user, await effectivePermissions(database, user.role)),
+    });
   }));
 
   router.get('/me', authMiddleware, asyncHandler(async (req, res) => {

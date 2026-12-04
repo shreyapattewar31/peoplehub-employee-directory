@@ -7,25 +7,32 @@ import { toUtcIso } from '../utils/time.js';
 import { validateId } from '../validation.js';
 import {
   PERMISSIONS,
+  PERMISSION_IDS,
   ROLE_LABELS,
   STAFF_ROLES,
   isStaff,
   permissionsForRole,
-  roleCatalog,
 } from '../permissions.js';
+import {
+  effectivePermissions,
+  effectiveRoleCatalog,
+  resetRolePermissions,
+  rolePermissionOverrides,
+  saveRolePermissions,
+} from '../rolePermissions.js';
 
 const asyncHandler = (handler) => (req, res, next) => {
   Promise.resolve(handler(req, res, next)).catch(next);
 };
 
-function serializeStaffUser(row) {
+function serializeStaffUser(row, permissions) {
   return {
     id: row.id,
     name: row.name,
     email: row.email,
     role: row.role,
     roleLabel: ROLE_LABELS[row.role] || row.role,
-    permissions: permissionsForRole(row.role),
+    permissions: permissions ?? permissionsForRole(row.role),
     status: row.status,
     created_at: toUtcIso(row.created_at),
     updated_at: toUtcIso(row.updated_at),
@@ -43,7 +50,7 @@ export function createAdminUsersRouter(database = pool, {
   const router = Router();
 
   router.get('/roles', asyncHandler(async (req, res) => {
-    res.json({ data: { roles: roleCatalog(), permissions: PERMISSIONS } });
+    res.json({ data: { roles: await effectiveRoleCatalog(database), permissions: PERMISSIONS } });
   }));
 
   router.get('/', asyncHandler(async (req, res) => {
@@ -53,7 +60,8 @@ export function createAdminUsersRouter(database = pool, {
        WHERE employee_id IS NULL
        ORDER BY id ASC`,
     );
-    res.json({ data: rows.map(serializeStaffUser) });
+    const overrides = await rolePermissionOverrides(database);
+    res.json({ data: rows.map((row) => serializeStaffUser(row, overrides.get(row.role))) });
   }));
 
   router.post('/', mutationLimiter, turnstileMiddleware, asyncHandler(async (req, res) => {
@@ -117,7 +125,9 @@ export function createAdminUsersRouter(database = pool, {
       throw error;
     }
 
-    return res.status(201).json({ data: serializeStaffUser(account) });
+    return res.status(201).json({
+      data: serializeStaffUser(account, await effectivePermissions(database, account.role)),
+    });
   }));
 
   router.patch('/:id/role', mutationLimiter, asyncHandler(async (req, res) => {
@@ -187,10 +197,78 @@ export function createAdminUsersRouter(database = pool, {
         'SELECT id, name, email, role, status, created_at, updated_at FROM users WHERE id = ?',
         [id],
       );
-      return res.json({ data: serializeStaffUser(rows[0]), unchanged: true });
+      return res.json({
+        data: serializeStaffUser(rows[0], await effectivePermissions(database, rows[0].role)),
+        unchanged: true,
+      });
     }
 
-    return res.json({ data: serializeStaffUser(updated) });
+    return res.json({
+      data: serializeStaffUser(updated, await effectivePermissions(database, updated.role)),
+    });
+  }));
+
+  router.put('/roles/:role/permissions', mutationLimiter, asyncHandler(async (req, res) => {
+    const role = validateStaffRole(req.params.role);
+    if (!role) {
+      return res.status(400).json({ error: 'Validation failed.', errors: { role: 'Choose a valid staff role.' } });
+    }
+
+    const submitted = req.body?.permissions;
+    if (!Array.isArray(submitted) || submitted.some((id) => typeof id !== 'string' || !PERMISSION_IDS.includes(id))) {
+      return res.status(400).json({
+        error: 'Validation failed.',
+        errors: { permissions: 'Permissions must be a list of known permission keys.' },
+      });
+    }
+
+    const permissions = [...new Set(submitted)];
+    if (role === 'admin' && !permissions.includes('users:manage')) {
+      return res.status(409).json({
+        error: 'The administrator role must keep "Manage team access" so permissions can always be restored.',
+      });
+    }
+
+    await auditedTransaction(
+      database,
+      req.user,
+      {
+        action: 'role.permissions_updated',
+        entityType: 'role',
+        entityId: null,
+        summary: `Updated ${ROLE_LABELS[role]} permissions (${permissions.length} granted).`,
+        details: { role, permissions },
+        ipAddress: req.ip,
+      },
+      (connection) => saveRolePermissions(connection, role, permissions, req.user.id),
+    );
+
+    const [entry] = (await effectiveRoleCatalog(database)).filter((item) => item.role === role);
+    return res.json({ data: entry });
+  }));
+
+  router.delete('/roles/:role/permissions', mutationLimiter, asyncHandler(async (req, res) => {
+    const role = validateStaffRole(req.params.role);
+    if (!role) {
+      return res.status(400).json({ error: 'Validation failed.', errors: { role: 'Choose a valid staff role.' } });
+    }
+
+    await auditedTransaction(
+      database,
+      req.user,
+      {
+        action: 'role.permissions_reset',
+        entityType: 'role',
+        entityId: null,
+        summary: `Reset ${ROLE_LABELS[role]} permissions to the built-in defaults.`,
+        details: { role },
+        ipAddress: req.ip,
+      },
+      (connection) => resetRolePermissions(connection, role),
+    );
+
+    const [entry] = (await effectiveRoleCatalog(database)).filter((item) => item.role === role);
+    return res.json({ data: entry });
   }));
 
   return router;

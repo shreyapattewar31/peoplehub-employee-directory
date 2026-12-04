@@ -715,6 +715,32 @@ export const openapiSpec = {
         responses: withErrors(jsonResponse('Updated staff account.', dataSchema('StaffUser')), 400, 401, 403, 404, 409, 429),
       }),
     },
+    '/api/admin/users/roles/{role}/permissions': {
+      parameters: [{
+        name: 'role',
+        in: 'path',
+        required: true,
+        description: 'Staff role whose permission set is edited.',
+        schema: { type: 'string', enum: ['admin', 'director', 'manager', 'hr', 'assistant'] },
+      }],
+      put: operation('Save a custom permission set for a role', 'Team Access', {
+        description: 'Requires the users:manage permission. Replaces the role\'s granted permissions with the submitted list of known permission keys. The administrator role must keep users:manage so access can always be restored. Rate limit: 120 mutations per 15 minutes.',
+        security: sessionSecurity,
+        requestBody: jsonBody({
+          type: 'object',
+          required: ['permissions'],
+          properties: {
+            permissions: { type: 'array', items: { type: 'string' }, description: 'Permission keys to grant this role.' },
+          },
+        }),
+        responses: withErrors(jsonResponse('Updated role catalog entry.', dataSchema('RoleCatalogEntry')), 400, 401, 403, 409, 429),
+      }),
+      delete: operation('Reset a role to its built-in permissions', 'Team Access', {
+        description: 'Requires the users:manage permission. Removes any custom override so the role falls back to its built-in default permissions. Rate limit: 120 mutations per 15 minutes.',
+        security: sessionSecurity,
+        responses: withErrors(jsonResponse('Reset role catalog entry.', dataSchema('RoleCatalogEntry')), 400, 401, 403, 429),
+      }),
+    },
   },
   components: {
     securitySchemes: {
@@ -1205,7 +1231,9 @@ export const openapiSpec = {
           role: { type: 'string', enum: ['admin', 'director', 'manager', 'hr', 'assistant'] },
           label: { type: 'string' },
           description: { type: 'string' },
-          permissions: { type: 'array', items: { type: 'string' } },
+          permissions: { type: 'array', items: { type: 'string' }, description: 'Currently granted permission keys (custom override or built-in default).' },
+          defaultPermissions: { type: 'array', items: { type: 'string' }, description: 'Built-in default permission keys for this role.' },
+          customized: { type: 'boolean', description: 'True when an administrator has saved a custom permission set for this role.' },
         },
       },
       PermissionDefinition: {

@@ -281,6 +281,19 @@ export function updateStaffUserRole(id, role) {
   });
 }
 
+export function saveRolePermissions(role, permissions) {
+  return request(`/admin/users/roles/${encodeURIComponent(role)}/permissions`, {
+    method: 'PUT',
+    body: JSON.stringify({ permissions }),
+  });
+}
+
+export function resetRolePermissions(role) {
+  return request(`/admin/users/roles/${encodeURIComponent(role)}/permissions`, {
+    method: 'DELETE',
+  });
+}
+
 export function listMyMessages(options) {
   return request('/me/messages', options);
 }

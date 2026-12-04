@@ -4,6 +4,8 @@ import {
   createStaffUser,
   getRoleCatalog,
   listStaffUsers,
+  resetRolePermissions,
+  saveRolePermissions,
   updateStaffUserRole,
 } from '../api.js';
 import { getInitials } from '../utils/format.js';
@@ -24,6 +26,11 @@ export default function TeamAccess({ currentUserId, onNotify }) {
   const [formError, setFormError] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [savingId, setSavingId] = useState(null);
+  const [selectedRole, setSelectedRole] = useState('admin');
+  const [drafts, setDrafts] = useState({});
+  const [permissionSearch, setPermissionSearch] = useState('');
+  const [isSavingPermissions, setIsSavingPermissions] = useState(false);
+  const [isResettingPermissions, setIsResettingPermissions] = useState(false);
   const createTurnstile = useRef(null);
 
   const notify = useCallback((type, text) => {
@@ -43,6 +50,18 @@ export default function TeamAccess({ currentUserId, onNotify }) {
         ]);
         setCatalog(catalogResponse.data);
         setStaff(staffResponse.data);
+        setDrafts((current) => {
+          const next = { ...current };
+          for (const role of catalogResponse.data.roles) {
+            if (!next[role.role]) next[role.role] = [...role.permissions];
+          }
+          return next;
+        });
+        setSelectedRole((current) => (
+          catalogResponse.data.roles.some((role) => role.role === current)
+            ? current
+            : catalogResponse.data.roles[0]?.role || 'admin'
+        ));
       } catch (requestError) {
         if (requestError.name !== 'AbortError') {
           setError(requestError.message || 'Team access could not be loaded.');
@@ -131,6 +150,71 @@ export default function TeamAccess({ currentUserId, onNotify }) {
     return groups;
   }, new Map());
 
+  const roleEntry = catalog.roles.find((role) => role.role === selectedRole) || null;
+  const draft = drafts[selectedRole] || [];
+  const sameSet = (a, b) => a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|');
+  const isDirty = roleEntry ? !sameSet(draft, roleEntry.permissions) : false;
+
+  const search = permissionSearch.trim().toLowerCase();
+  const visibleGroups = [...permissionGroups.entries()]
+    .map(([group, permissions]) => [
+      group,
+      permissions.filter((permission) => !search || `${group} ${permission.label} ${permission.description}`.toLowerCase().includes(search)),
+    ])
+    .filter(([, permissions]) => permissions.length > 0);
+
+  const setDraft = (updater) => setDrafts((current) => ({
+    ...current,
+    [selectedRole]: updater(current[selectedRole] || []),
+  }));
+
+  const togglePermission = (id) => setDraft((list) => (
+    list.includes(id) ? list.filter((item) => item !== id) : [...list, id]
+  ));
+
+  const toggleGroup = (permissions) => setDraft((list) => {
+    const ids = permissions.map((permission) => permission.id);
+    const allOn = ids.every((id) => list.includes(id));
+    return allOn ? list.filter((id) => !ids.includes(id)) : [...new Set([...list, ...ids])];
+  });
+
+  const selectAllPermissions = () => setDraft(() => catalog.permissions.map((permission) => permission.id));
+  const clearAllPermissions = () => setDraft(() => []);
+
+  const applyRoleEntry = (entry) => {
+    setCatalog((current) => ({
+      ...current,
+      roles: current.roles.map((role) => (role.role === entry.role ? entry : role)),
+    }));
+    setDrafts((current) => ({ ...current, [entry.role]: [...entry.permissions] }));
+  };
+
+  const handleSavePermissions = async () => {
+    setIsSavingPermissions(true);
+    try {
+      const response = await saveRolePermissions(selectedRole, draft);
+      applyRoleEntry(response.data);
+      notify('success', `${response.data.label} permissions saved.`);
+    } catch (requestError) {
+      notify('error', requestError.message || 'The permissions could not be saved.');
+    } finally {
+      setIsSavingPermissions(false);
+    }
+  };
+
+  const handleResetPermissions = async () => {
+    setIsResettingPermissions(true);
+    try {
+      const response = await resetRolePermissions(selectedRole);
+      applyRoleEntry(response.data);
+      notify('success', `${response.data.label} permissions reset to the built-in defaults.`);
+    } catch (requestError) {
+      notify('error', requestError.message || 'The permissions could not be reset.');
+    } finally {
+      setIsResettingPermissions(false);
+    }
+  };
+
   return (
     <section className="settings-panel team-access" aria-labelledby="team-access-title">
       <div className="page-header">
@@ -138,7 +222,7 @@ export default function TeamAccess({ currentUserId, onNotify }) {
           <p className="eyebrow">Administration</p>
           <h1 id="team-access-title">Team Access</h1>
           <p className="page-description">
-            Create staff accounts and assign roles. Each role unlocks a fixed set of permissions across PeopleHub.
+            Create staff accounts, assign roles, and tailor each role's permissions with the checklist below.
           </p>
         </div>
         <span className="role-badge"><Icon name="shield" size={15} />Admin only</span>
@@ -207,13 +291,13 @@ export default function TeamAccess({ currentUserId, onNotify }) {
         <article className="settings-card">
           <div className="settings-card-heading">
             <span className="settings-icon"><Icon name="layers" size={20} /></span>
-            <div><h2>Roles</h2><p>What each role is for. Permissions are listed in the matrix below.</p></div>
+            <div><h2>Roles</h2><p>What each role is for. Edit its permissions in the checklist below.</p></div>
           </div>
           <ul className="role-overview">
             {catalog.roles.map((role) => (
               <li key={role.role}>
                 <div className="role-overview-top">
-                  <strong>{role.label}</strong>
+                  <strong>{role.label}{role.customized && <span className="staff-you-badge">Custom</span>}</strong>
                   <span className="role-permission-count">{role.permissions.length} permissions</span>
                 </div>
                 <p>{role.description}</p>
@@ -294,60 +378,137 @@ export default function TeamAccess({ currentUserId, onNotify }) {
         </article>
 
         <article className="settings-card settings-card-wide">
-          <div className="settings-card-heading">
+          <div className="settings-card-heading settings-card-heading-actions">
             <span className="settings-icon"><Icon name="shield" size={20} /></span>
-            <div><h2>Role permissions</h2><p>A check means the role can perform that action. This matrix is fixed and enforced by the API.</p></div>
+            <div><h2>Role permissions</h2><p>Tick the actions each role may perform, then save. The API enforces the saved set immediately.</p></div>
+            {isDirty && <span className="permission-dirty-badge">Unsaved changes</span>}
           </div>
-          {catalog.roles.length === 0 ? (
+
+          <div className="permission-editor-toolbar">
+            <div className="select-field permission-role-select">
+              <select value={selectedRole} onChange={(event) => setSelectedRole(event.target.value)} aria-label="Role to edit">
+                {catalog.roles.map((role) => (
+                  <option key={role.role} value={role.role}>{role.label}{role.customized ? ' (custom)' : ''}</option>
+                ))}
+              </select>
+              <Icon name="arrowDown" size={14} className="select-chevron" />
+            </div>
+            <input
+              className="permission-search"
+              type="search"
+              value={permissionSearch}
+              onChange={(event) => setPermissionSearch(event.target.value)}
+              placeholder="Find a module or action…"
+              aria-label="Search permissions"
+            />
+            <button type="button" className="button button-secondary button-small" onClick={selectAllPermissions} disabled={!roleEntry}>Select all</button>
+            <button type="button" className="button button-secondary button-small" onClick={clearAllPermissions} disabled={!roleEntry}>Clear all</button>
+            <button
+              type="button"
+              className="button button-secondary button-small"
+              onClick={handleResetPermissions}
+              disabled={!roleEntry || !roleEntry.customized || isResettingPermissions || isSavingPermissions}
+            >
+              {isResettingPermissions ? <span className="spinner" /> : <Icon name="refresh" size={15} />}
+              Reset to default
+            </button>
+            <button
+              type="button"
+              className="button button-primary button-small"
+              onClick={handleSavePermissions}
+              disabled={!roleEntry || !isDirty || isSavingPermissions || isResettingPermissions}
+            >
+              {isSavingPermissions ? <span className="spinner" /> : <Icon name="check" size={15} />}
+              Save permissions
+            </button>
+          </div>
+
+          {!roleEntry ? (
             <div className="logs-empty">Permission matrix is unavailable.</div>
           ) : (
             <div className="table-scroll permission-matrix-scroll">
-              <table className="permission-matrix">
+              <table className="permission-matrix permission-matrix-editable">
                 <thead>
                   <tr>
-                    <th scope="col" className="permission-name-col">Permission</th>
-                    {catalog.roles.map((role) => <th scope="col" key={role.role}>{role.label}</th>)}
+                    <th scope="col" className="permission-name-col">Module / action</th>
+                    <th scope="col" className="permission-allow-col">Allowed</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {[...permissionGroups.entries()].map(([group, permissions]) => (
-                    <PermissionGroup key={group} group={group} permissions={permissions} roles={catalog.roles} />
+                  {visibleGroups.map(([group, permissions]) => (
+                    <EditablePermissionGroup
+                      key={group}
+                      group={group}
+                      permissions={permissions}
+                      draft={draft}
+                      onToggle={togglePermission}
+                      onToggleGroup={toggleGroup}
+                      lockUsersManage={selectedRole === 'admin'}
+                    />
                   ))}
+                  {visibleGroups.length === 0 && (
+                    <tr><td colSpan={2} className="permission-no-results">No permissions match your search.</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>
           )}
+          <div className="onboarding-notice">
+            <Icon name="lock" size={17} />
+            <p>The administrator role always keeps "Manage team access" so someone can restore permissions. Saved changes apply to every account with that role.</p>
+          </div>
         </article>
       </div>
     </section>
   );
 }
 
-function PermissionGroup({ group, permissions, roles }) {
+function EditablePermissionGroup({ group, permissions, draft, onToggle, onToggleGroup, lockUsersManage }) {
+  const ids = permissions.map((permission) => permission.id);
+  const selected = ids.filter((id) => draft.includes(id)).length;
+  const allOn = selected === ids.length;
+  const someOn = selected > 0 && !allOn;
+
   return (
     <>
       <tr className="permission-group-row">
-        <th scope="colgroup" colSpan={roles.length + 1}>{group}</th>
+        <th scope="colgroup" colSpan={2}>
+          <label className="permission-group-toggle">
+            <TriCheckbox checked={allOn} indeterminate={someOn} onChange={() => onToggleGroup(permissions)} />
+            <span>{group}</span>
+            <span className="permission-group-count">{selected} of {ids.length}</span>
+          </label>
+        </th>
       </tr>
-      {permissions.map((permission) => (
-        <tr key={permission.id}>
-          <th scope="row" className="permission-name-col">
-            <strong>{permission.label}</strong>
-            <span>{permission.description}</span>
-          </th>
-          {roles.map((role) => {
-            const allowed = role.permissions.includes(permission.id);
-            return (
-              <td key={role.role} className={allowed ? 'permission-yes' : 'permission-no'}>
-                {allowed
-                  ? <Icon name="check" size={16} className="permission-check" />
-                  : <span className="permission-dash" aria-hidden="true">—</span>}
-                <span className="sr-only">{allowed ? `${role.label} can ${permission.label}` : `${role.label} cannot ${permission.label}`}</span>
-              </td>
-            );
-          })}
-        </tr>
-      ))}
+      {permissions.map((permission) => {
+        const locked = lockUsersManage && permission.id === 'users:manage';
+        return (
+          <tr key={permission.id}>
+            <th scope="row" className="permission-name-col">
+              <strong>{permission.label}</strong>
+              <span>{permission.description}</span>
+            </th>
+            <td className="permission-allow-col">
+              <input
+                type="checkbox"
+                checked={draft.includes(permission.id)}
+                disabled={locked}
+                onChange={() => onToggle(permission.id)}
+                aria-label={`${permission.label} allowed`}
+                title={locked ? 'The administrator role must keep this permission.' : undefined}
+              />
+            </td>
+          </tr>
+        );
+      })}
     </>
   );
+}
+
+function TriCheckbox({ checked, indeterminate, onChange }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+  return <input ref={ref} type="checkbox" checked={checked} onChange={onChange} aria-label="Toggle whole group" />;
 }
