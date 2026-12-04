@@ -28,7 +28,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          # AGP 9.x lint (Kotlin 2.4) calls Java 21 APIs (List.removeLast); 17 crashes lintVitalAnalyzeRelease.
+          java-version: '21'
 
       - uses: subosito/flutter-action@v2
         with:
